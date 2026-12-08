@@ -1,8 +1,8 @@
 /* สมุดสุขภาพ — health checkup log PWA. All data stays on this device (IndexedDB). */
 'use strict';
 {
-const VER='1.2.0';
-const NEWS={'1.2.0':'เมนูยา: จดยาและเวลากิน ติ๊กกินแล้วทุกวัน ดูย้อนหลัง 7 วัน และเพิ่มเตือนกินยาลงปฏิทิน iPhone ได้ วันเริ่มยาขึ้นในกราฟผลตรวจด้วย','1.1.0':'เมนูอาหาร: จดมื้ออาหาร นับแคลและโปรตีนจากตารางอาหารไทย จดน้ำและน้ำหนัก ตั้งเป้าหมายอาหาร และสรุปการกิน สัปดาห์/เดือน/ปี (นำเข้าข้อมูลอาหารจากไฟล์สำรองของสมุดใจได้)','1.0.0':'เวอร์ชันแรก: จดผลตรวจสุขภาพ เทียบครั้งก่อน กราฟแนวโน้ม เกณฑ์เตือน สำรองและนำเข้าไฟล์ (นำเข้าผลตรวจจากไฟล์สำรองของสมุดใจได้)'};
+const VER='1.3.0';
+const NEWS={'1.3.0':'หน้าอาหารโชว์ แคล คาร์บ โปรตีน ไขมัน ของแต่ละจาน กรอกค่าเองหรือเว้นไว้เติมทีหลังได้ (มีปุ่มคัดลอกคำถามไปถาม AI) และรายการจานของฉันพร้อมป้าย โปรตีนสูง คาร์บสูง ไขมันสูง เค็ม','1.2.0':'เมนูยา: จดยาและเวลากิน ติ๊กกินแล้วทุกวัน ดูย้อนหลัง 7 วัน และเพิ่มเตือนกินยาลงปฏิทิน iPhone ได้ วันเริ่มยาขึ้นในกราฟผลตรวจด้วย','1.1.0':'เมนูอาหาร: จดมื้ออาหาร นับแคลและโปรตีนจากตารางอาหารไทย จดน้ำและน้ำหนัก ตั้งเป้าหมายอาหาร และสรุปการกิน สัปดาห์/เดือน/ปี (นำเข้าข้อมูลอาหารจากไฟล์สำรองของสมุดใจได้)','1.0.0':'เวอร์ชันแรก: จดผลตรวจสุขภาพ เทียบครั้งก่อน กราฟแนวโน้ม เกณฑ์เตือน สำรองและนำเข้าไฟล์ (นำเข้าผลตรวจจากไฟล์สำรองของสมุดใจได้)'};
 const TM=['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
 const pad=n=>String(n).padStart(2,'0');
 const ymd=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
@@ -254,9 +254,13 @@ function saveDay(k,patch){lsSet('daysDirty','1');const d=Object.assign({k},DAYS[
 /* food day screen */
 function bar(v,max,limit){const pc=max?Math.min(100,v/max*100):0;return`<div class="bar"><i class="${limit&&v>max?'over':''}" style="width:${pc}%"></i></div>`}
 function nutCell(lbl,v,max,unit,limit){return`<div>${lbl} <b>${fmt(v)}</b>${max?` <small>/ ${fmt(max)} ${unit}</small>`:` <small>${unit}</small>`}${max?bar(v,max,limit):''}</div>`}
+/* per-dish nutrients: tags + small line */
+function dishTags(x){if(!x.k)return[];const t=[];if(x.p*4/x.k>=.3)t.push(['โปรตีนสูง',1]);if(x.c*4/x.k>=.55)t.push(['คาร์บสูง',0]);if(x.f*9/x.k>=.4)t.push(['ไขมันสูง',0]);if(x.na>=800)t.push(['เค็ม',0]);if(x.sg>=8)t.push(['หวาน',0]);return t}
+const tagHTML=x=>dishTags(x).map(([l,g])=>`<em class="dtag ${g?'good':''}">${l}</em>`).join('');
+const nutLine=(x,q=1)=>x.k?`คาร์บ ${fmt(x.c*q)} · โปรตีน ${fmt(x.p*q)} · ไขมัน ${fmt(x.f*q)} g${x.na?` · โซเดียม ${fmt(x.na*q)}`:''}`:'ยังไม่มีค่า แตะเพื่อเติม';
 function mealHTML(m){
   const t=tot(m.it),d=parse(m.d);
-  const items=m.it.map(i=>`<li><span>${esc(i.n)} ${i.q!==1?'×'+qtxt(i.q):''}</span><span>${fmt(i.k*i.q)}</span></li>`).join('');
+  const items=m.it.map(i=>`<li class="dli"><span><b>${esc(i.n)}</b> ${i.q!==1?'×'+qtxt(i.q):''}<small class="${i.k?'':'lf'}">${nutLine(i,i.q)}</small>${tagHTML(i)}</span><span>${i.k?fmt(i.k*i.q):'—'}</span></li>`).join('');
   const af=m.m!==null&&m.m!==undefined||m.fx&&m.fx.length?`<div class="after">${m.m!==null&&m.m!==undefined?face(m.m):''}<span>หลังกิน: ${esc([m.m!==null&&m.m!==undefined?ML[m.m+2]:'',...(m.fx||[])].filter(Boolean).join(' · '))}</span></div>`:`<div class="after ask">+ หลังกินรู้สึกยังไง</div>`;
   return`<div class="meal" data-meal="${esc(m.id)}"><div class="mh"><b>${hm(d)} · ${MKL[m.k]||'มื้อ'}</b><span>${fmt(t.k)} kcal</span></div><ul>${items}</ul>${m.s?`<p class="sub" style="margin:4px 0 0;white-space:pre-wrap">${esc(m.s)}</p>`:''}${thumbs(m)}${af}</div>`;
 }
@@ -285,8 +289,7 @@ function renderFood(){
   $('wAvg').textContent=(ws.length?`เฉลี่ย 7 วัน ${fmt1(ws.reduce((a,b)=>a+b,0)/ws.length)} กก. (ชั่ง ${ws.length} วัน) ดูค่าเฉลี่ยรายสัปดาห์ ไม่ดูเลขวันเดียว`:'ชั่งตอนเช้าหลังเข้าห้องน้ำ ก่อนกินดื่ม')+(yt.na>2000?' · เมื่อวานกินเค็ม น้ำหนักขึ้นวันนี้เป็นเรื่องปกติ':'');
   $('fCount').textContent=ms.length?`${ms.length} มื้อ`:'';
   $('meals').innerHTML=ms.length?ms.map(mealHTML).join(''):`<div class="empty">ยังไม่ได้จดมื้อของวันนี้ กด + เพื่อจดได้เลย</div>`;
-  const moods=(byDay()[k]||[]).slice().sort((x,y)=>x.d<y.d?-1:1);
-  $('fMoods').innerHTML=moods.length?`<div class="day"><span><b>ความรู้สึกวันนี้</b></span><span>${moods.length} เรื่อง</span></div>`+moods.map(entHTML).join(''):'';
+  renderDishes();
 }
 $('wIn').addEventListener('change',()=>{const v=$('wIn').value.trim(),n=num(v);if(v&&(!n||n<20||n>300)){toast('ใส่น้ำหนักเป็นตัวเลข เช่น 68.5');return}saveDay(fSel,{w:n});renderFood();if(n)toast('จดน้ำหนักแล้ว')});
 $('runDay').onclick=()=>{const on=!(DAYS[fSel]&&DAYS[fSel].run);saveDay(fSel,{run:on});renderFood();toast(on?'วันวิ่ง: เพิ่มคาร์บ 25 g และน้ำ 0.5 L':'ยกเลิกวันวิ่ง')};
@@ -304,7 +307,7 @@ function renderMeal(){
   document.querySelectorAll('[data-mk]').forEach(b=>b.classList.toggle('on',b.dataset.mk===mcur.k));
   document.querySelectorAll('[data-am]').forEach(b=>b.classList.toggle('on',+b.dataset.am===mcur.m));
   document.querySelectorAll('[data-fx]').forEach(b=>b.classList.toggle('on',mcur.fx.includes(b.dataset.fx)));
-  $('fItems').innerHTML=mcur.it.map((i,n)=>`<div class="fit"><div><h3>${esc(i.n)}</h3><small>${esc(i.u||'ส่วน')} · ${fmt(i.k*i.q)} kcal · โปรตีน ${fmt1(i.p*i.q)} g</small></div>
+  $('fItems').innerHTML=mcur.it.map((i,n)=>`<div class="fit"><div data-edit="${n}"><h3>${esc(i.n)}</h3><small>${esc(i.u||'ส่วน')} · ${i.k?fmt(i.k*i.q)+' kcal':'ยังไม่มีค่า'}</small><small class="${i.k?'':'lf'}">${nutLine(i,i.q)}</small>${tagHTML(i)}</div>
     <div class="qty"><button data-qd="${n}" aria-label="ลด">−</button><b>${qtxt(i.q)}</b><button data-qu="${n}" aria-label="เพิ่ม">+</button></div><button class="x" data-rmit="${n}" aria-label="เอาออก">×</button>${i.tg&&TIPS[i.tg]?`<div class="tip">${TIPS[i.tg]}</div>`:''}</div>`).join('');
   const t=tot(mcur.it);
   $('mTot').textContent=mcur.it.length?`รวม ${fmt(t.k)} kcal · โปรตีน ${fmt(t.p)} g · คาร์บ ${fmt(t.c)} g · ไขมัน ${fmt(t.f)} g`:'';
@@ -322,16 +325,47 @@ function renderSearch(){
 }
 function addItem(f){const it={n:f.n,u:f.u||'ส่วน',q:1};for(const x of NK)it[x]=+f[x]||0;it.tg=f.tg||'';mcur.it.push(it);$('fq').value='';$('fMan').hidden=true;renderSearch();renderMeal();saveDraftSoon();
   if(f.tg&&TIPS[f.tg])toast('มีคำแนะนำจากคู่มือใต้รายการนี้')}
-function manualItem(){const n=$('mn').value.trim(),k=num($('mk').value),p=num($('mp').value)||0;
-  if(!n||k===null)return null;
-  const f={n,u:'ส่วน',k,p,c:0,f:0,na:0,sg:0,tg:'',my:1};MYF=[f,...MYF.filter(x=>x.n!==n)].slice(0,200);DB.setMeta('myfoods',MYF).catch(()=>{});return f}
-$('manAdd').onclick=()=>{const f=manualItem();if(!f){toast('ใส่ชื่อและแคลก่อนนะ');return}addItem(f);['mn','mk','mp'].forEach(i=>$(i).value='');toast('เพิ่มแล้ว แอปจำไว้ใช้ครั้งหน้า')};
+const NF=[['k','แคล',''],['c','คาร์บ','g'],['p','โปรตีน','g'],['f','ไขมัน','g'],['sg','น้ำตาลที่เติม','g'],['na','โซเดียม','mg']];
+function nutInputs(pre){return NF.map(([x,l,u])=>`<label><span>${l}${u?` <small>${u}</small>`:''}</span><input id="${pre}${x}" inputmode="decimal" autocomplete="off" placeholder="—"></label>`).join('')}
+$('mNut').innerHTML=nutInputs('m');$('dNut').innerHTML=nutInputs('d');
+function readNut(pre){const o={};for(const[x]of NF){const v=$(pre+x).value.trim();if(!v){o[x]=0;continue}const n=parseFloat(v.replace(',','.'));if(!isFinite(n)||n<0)return null;o[x]=n}return o}
+function fillNut(pre,f){for(const[x]of NF)$(pre+x).value=f&&+f[x]?fv(+f[x]):''}
+function saveMy(f,old){MYF=[f,...MYF.filter(x=>x.n!==f.n&&x.n!==old)].slice(0,300);DB.setMeta('myfoods',MYF).catch(()=>{})}
+let manEdit=null;
+function openMan(i){manEdit=i;const it=i==null?null:mcur.it[i];$('fMan').hidden=false;$('mn').value=it?it.n:$('fq').value.trim();fillNut('m',it);$('fq').value='';renderSearch();
+  $('manAdd').textContent=it?'บันทึกค่าจานนี้':'เพิ่มจานนี้';$('fMan').scrollIntoView({block:'center'})}
+function manualItem(){const n=$('mn').value.trim(),v=readNut('m');if(!n||!v)return null;
+  const old=manEdit!=null&&mcur.it[manEdit]?mcur.it[manEdit].n:null,f=Object.assign({n,u:'จาน',tg:'',my:1},v);saveMy(f,old);return f}
+function closeMan(){$('fMan').hidden=true;$('mn').value='';fillNut('m',null);manEdit=null}
+$('manAdd').onclick=()=>{const f=manualItem();if(!f){toast($('mn').value.trim()?'ใส่ค่าเป็นตัวเลขนะ':'ใส่ชื่ออาหารก่อนนะ');return}
+  if(manEdit!=null&&mcur.it[manEdit]){const it=mcur.it[manEdit];Object.assign(it,{n:f.n});for(const x of NK)it[x]=f[x];closeMan();renderMeal();saveDraftSoon();toast('แก้ค่าแล้ว แอปจำค่านี้ไว้ใช้ครั้งหน้า');return}
+  closeMan();addItem(f);toast(f.k?'เพิ่มแล้ว แอปจำไว้ใช้ครั้งหน้า':'เพิ่มแล้ว เติมค่าทีหลังได้')};
+const aiAsk=(n)=>`ช่วยประมาณค่าสารอาหารของ "${n}" 1 จาน (ขนาดทั่วไปในไทย) ตอบเป็นตัวเลขอย่างเดียว:\nแคล (kcal):\nคาร์บ (g):\nโปรตีน (g):\nไขมัน (g):\nน้ำตาลที่เติม (g):\nโซเดียม (mg):`;
+$('manAI').onclick=async()=>{const n=$('mn').value.trim();if(!n){toast('ใส่ชื่ออาหารก่อนนะ');return}toast(await copyText(aiAsk(n))?'คัดลอกคำถามแล้ว ไปวางในแอป AI แล้วเอาตัวเลขมาใส่':'คัดลอกไม่ได้')};
+/* my dishes: every dish eaten or saved, with its nutrients and tags */
+function dishList(){const m=new Map(),cnt={};
+  for(const x of M.slice().sort((a,b)=>a.d<b.d?-1:1))for(const i of x.it){cnt[i.n]=(cnt[i.n]||0)+1;m.set(i.n,i)}
+  for(const f of MYF.slice().reverse())m.set(f.n,f);
+  return[...m.values()].map(f=>Object.assign({},f,{cnt:cnt[f.n]||0})).sort((a,b)=>(!a.k)-(!b.k)||(b.k?b.p*4/b.k:0)-(a.k?a.p*4/a.k:0)||b.cnt-a.cnt)}
+function renderDishes(){const L2=dishList();
+  $('fMoods').innerHTML=L2.length?`<div class="day"><span><b>จานของฉัน</b></span><span>${L2.length} จาน</span></div><p class="sub" style="margin:0 0 6px">ค่าต่อ 1 จาน เรียงจากโปรตีนต่อแคลสูงสุด (ป้ายม่วง กินได้มาก · ป้ายส้ม ควรกินน้อย) แตะเพื่อแก้ค่า</p>`+
+    L2.slice(0,40).map(d=>`<div class="meal dish" data-dish="${esc(d.n)}"><div class="mh"><b>${esc(d.n)}</b><span>${d.k?fmt(d.k)+' kcal':'—'}</span></div><small class="${d.k?'sub':'lf'}">${nutLine(d)}${d.cnt?` · กิน ${d.cnt} ครั้ง`:''}</small>${tagHTML(d)}</div>`).join(''):''}
+let dOrig=null,dApply=true;
+function openDish(n){const d=dishList().find(x=>x.n===n);if(!d)return;dOrig=n;dApply=true;$('dn').value=d.n;fillNut('d',d);$('dApply').classList.toggle('on',dApply);
+  $('dUsed').textContent=d.cnt?`ใช้กับ ${d.cnt} รายการในมื้อที่จดไว้แล้วด้วย`:'ใช้กับมื้อที่จดไว้แล้วด้วย';show('dish')}
+async function saveDish(){const n=$('dn').value.trim(),v=readNut('d');if(!n){toast('ใส่ชื่ออาหารก่อนนะ');return}if(!v){toast('ใส่ค่าเป็นตัวเลขนะ');return}
+  const f=Object.assign({n,u:'จาน',tg:'',my:1},v);saveMy(f,dOrig);let ch=[];
+  if(dApply){const now=Date.now();for(const m of M){let hit=false;for(const i of m.it)if(i.n===dOrig){i.n=n;for(const x of NK)i[x]=v[x];hit=true}if(hit){m.u=now;ch.push(m)}}
+    if(ch.length)await DB.putIn('meals',ch).catch(()=>toast('บันทึกไม่สำเร็จ'))}
+  curScr='saved';renderAll();show('food');toast(ch.length?`แก้ค่าแล้ว อัปเดต ${ch.length} มื้อ`:'แก้ค่าแล้ว')}
+$('dAI').onclick=async()=>{const n=$('dn').value.trim();if(!n)return;toast(await copyText(aiAsk(n))?'คัดลอกคำถามแล้ว ไปวางในแอป AI แล้วเอาตัวเลขมาใส่':'คัดลอกไม่ได้')};
+$('dApply').onclick=()=>{dApply=!dApply;$('dApply').classList.toggle('on',dApply)};
 $('fq').addEventListener('input',renderSearch);
 $('m-note').addEventListener('input',saveDraftSoon);
 ['m-date','m-time'].forEach(id=>$(id).addEventListener('input',()=>{document.querySelectorAll('[data-mback]').forEach(c=>c.classList.remove('on'));saveDraftSoon()}));
 function mBack(n){const d=new Date();d.setDate(d.getDate()-n);$('m-date').value=ymd(d);if(n===0)$('m-time').value=hm(new Date());document.querySelectorAll('[data-mback]').forEach(c=>c.classList.toggle('on',+c.dataset.mback===n))}
 function fillMeal(st,isEdit){mcur={id:st.id,k:st.k||'b',it:(st.it||[]).map(i=>Object.assign({},i)),m:st.m===undefined?null:st.m,fx:(st.fx||[]).slice(),p:(st.p||[]).slice()};
-  $('m-note').value=st.s||'';$('m-date').value=st.dt;$('m-time').value=st.tm;$('fq').value='';$('fMan').hidden=true;['mn','mk','mp'].forEach(i=>$(i).value='');
+  $('m-note').value=st.s||'';$('m-date').value=st.dt;$('m-time').value=st.tm;$('fq').value='';closeMan();
   document.querySelectorAll('[data-mback]').forEach(c=>c.classList.remove('on'));
   $('mealTitle').textContent=isEdit?'แก้มื้อนี้':'มื้อใหม่';$('mdel').hidden=!isEdit;armMDel(false)}
 function openMeal(m){
@@ -343,7 +377,7 @@ function openMeal(m){
   show('meal');renderMeal();renderSearch();
 }
 async function saveMeal(){
-  if(!$('fMan').hidden){const f=manualItem();if(f){mcur.it.push(Object.assign({q:1},f,{my:undefined}))}}
+  if(!$('fMan').hidden&&$('mn').value.trim()){$('manAdd').click()}
   if(!mcur.it.length){toast('เพิ่มอาหารอย่างน้อย 1 อย่างนะ');return}
   if(!$('m-date').value){toast('ใส่วันที่ก่อนนะ');return}
   const d=`${$('m-date').value}T${$('m-time').value||'12:00'}`,now=Date.now();
@@ -614,14 +648,14 @@ $('imBtn').onclick=()=>$('imFile').click();
 $('imFile').addEventListener('change',ev=>{const f=ev.target.files[0];ev.target.value='';if(f)importFile(f)});
 
 /* ---------- navigation ---------- */
-const SCR=['labs','labi','lab','meds','med','food','meal','goal','sum','more'];
-const NAVOF={labi:'labs',lab:'labs',meal:'food',goal:'more',med:'meds'};
+const SCR=['labs','labi','lab','meds','med','food','meal','goal','dish','sum','more'];
+const NAVOF={labi:'labs',lab:'labs',meal:'food',goal:'more',med:'meds',dish:'food'};
 function show(v){
   if(curScr==='meal'&&v!=='meal'){flushDraft();if(mdraft)toast('เก็บที่จดไว้ให้แล้ว กด + ในหน้าอาหารเพื่อจดต่อ')}
   if(v==='goal'&&curScr!=='goal')openGoal();
   if(curScr==='lab'&&v!=='lab'){flushDraft();if(ldraft)toast('เก็บที่จดไว้ให้แล้ว แตะผลตรวจเดิมหรือกด + เพื่อจดต่อ')}
   curScr=v;
-  const sv=v==='lab'||v==='meal'||v==='goal'||v==='med',fab=$('fab');fab.textContent=sv?'บันทึก':'+';fab.classList.toggle('fsave',sv);fab.setAttribute('aria-label',sv?'บันทึก':v==='food'||v==='sum'?'จดมื้อใหม่':v==='meds'?'เพิ่มยา':'จดผลตรวจใหม่');
+  const sv=v==='lab'||v==='meal'||v==='goal'||v==='med'||v==='dish',fab=$('fab');fab.textContent=sv?'บันทึก':'+';fab.classList.toggle('fsave',sv);fab.setAttribute('aria-label',sv?'บันทึก':v==='food'||v==='sum'?'จดมื้อใหม่':v==='meds'?'เพิ่มยา':'จดผลตรวจใหม่');
   SCR.forEach(s=>$('s-'+s).hidden=s!==v);
   document.querySelectorAll('.nav [data-go]').forEach(b=>b.classList.toggle('on',b.dataset.go===(NAVOF[v]||v)));
   if(v==='labs')renderLabs();
@@ -634,7 +668,7 @@ function show(v){
 }
 document.addEventListener('click',ev=>{
   const T=ev.target;
-  if(T.closest('#fab')){curScr==='lab'?saveLab():curScr==='meal'?saveMeal():curScr==='goal'?saveGoal():curScr==='med'?saveMed():curScr==='meds'?openMed(null):curScr==='food'||curScr==='sum'?openMeal(null):openLab(null);return}
+  if(T.closest('#fab')){curScr==='lab'?saveLab():curScr==='meal'?saveMeal():curScr==='goal'?saveGoal():curScr==='med'?saveMed():curScr==='dish'?saveDish():curScr==='meds'?openMed(null):curScr==='food'||curScr==='sum'?openMeal(null):openLab(null);return}
   const g=T.closest('[data-go]');if(g){show(g.dataset.go);return}
   if(T.closest('#lCopy')){copyLabs();return}
   if(labClick(T))return;
@@ -652,7 +686,9 @@ document.addEventListener('click',ev=>{
   const fd=T.closest('[data-fd]');if(fd){const d=parse(fSel);d.setDate(d.getDate()+(+fd.dataset.fd));fSel=ymd(d);renderFood();$('s-food').scrollTop=0;return}
   const cu=T.closest('[data-cup]');if(cu){const i=+cu.dataset.cup,have=((DAYS[fSel]||{}).wt||0)/250;saveDay(fSel,{wt:(i+1===have?i:i+1)*250});renderFood();return}
   const fa=T.closest('[data-fadd]');if(fa){const f=FR[+fa.dataset.fadd];if(f)addItem(f);return}
-  if(T.closest('[data-fman]')){$('fMan').hidden=false;$('mn').value=$('fq').value.trim();$('fq').value='';renderSearch();$('mk').focus();return}
+  if(T.closest('[data-fman]')){openMan(null);return}
+  const ed=T.closest('[data-edit]');if(ed){openMan(+ed.dataset.edit);return}
+  const dz2=T.closest('[data-dish]');if(dz2){openDish(dz2.dataset.dish);return}
   const qu=T.closest('[data-qu]');if(qu){const i=mcur.it[+qu.dataset.qu];i.q=Math.min(10,i.q+.5);renderMeal();saveDraftSoon();return}
   const qd=T.closest('[data-qd]');if(qd){const i=mcur.it[+qd.dataset.qd];i.q=Math.max(.5,i.q-.5);renderMeal();saveDraftSoon();return}
   const ri=T.closest('[data-rmit]');if(ri){mcur.it.splice(+ri.dataset.rmit,1);renderMeal();saveDraftSoon();return}
