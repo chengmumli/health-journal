@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>สมุดสุขภาพ</title>
+<meta name="theme-color" content="#fffdfa" media="(prefers-color-scheme: light)" id="tcL">
+<meta name="theme-color" content="#26202c" media="(prefers-color-scheme: dark)" id="tcD">
+<script>/* apply saved theme before first paint, no flash */(function(){try{var t=localStorage.getItem('hj-theme');if(t==='light'||t==='dark'){document.documentElement.dataset.theme=t;var c=t==='dark'?'#26202c':'#fffdfa';document.getElementById('tcL').content=c;document.getElementById('tcD').content=c}}catch(e){}})()</script>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="สมุดสุขภาพ">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Mitr:wght@400;500&family=Sarabun:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css?v=1.0.0">
+</head>
+<body>
+<div class="app" id="app">
+
+  <section class="scr" id="s-labs">
+    <div class="top"><div><h1>สมุดสุขภาพ</h1><div class="sub" id="lSub"></div></div></div>
+    <div class="when" id="lWho" hidden></div>
+    <div id="labs"></div>
+  </section>
+
+  <section class="scr" id="s-labi" hidden>
+    <div class="top"><button class="ghost" data-go="labs">‹ กลับ</button><h1 style="font-size:22px" id="liTitle"></h1><span style="width:48px"></span></div>
+    <p class="sub" id="liSub" style="text-align:center;margin-top:-6px"></p>
+    <div class="card"><h2>แนวโน้ม</h2><div id="liFig"></div></div>
+    <div class="card"><h2>เกณฑ์เตือน</h2><p class="sub">ค่าที่เกินเกณฑ์จะขึ้นสีส้ม ตั้งตามที่หมอแนะนำได้ เว้นว่างถ้าไม่ต้องเตือน</p>
+      <div class="grid2"><div><label class="l" for="liLo">ต่ำกว่านี้ให้เตือน</label><input id="liLo" inputmode="decimal" autocomplete="off" placeholder="—"></div><div><label class="l" for="liHi">สูงกว่านี้ให้เตือน</label><input id="liHi" inputmode="decimal" autocomplete="off" placeholder="—"></div></div>
+      <p class="sub">หน่วย <span id="liUnit"></span></p></div>
+    <div class="card"><h2>ทุกครั้งที่ตรวจ</h2><div id="liList"></div></div>
+  </section>
+
+  <section class="scr" id="s-lab" hidden>
+    <div class="top"><button class="ghost" data-go="labs">‹ กลับ</button><h1 style="font-size:22px" id="labTitle">ผลตรวจใหม่</h1><span style="width:48px"></span></div>
+    <label class="l">วันที่ตรวจ</label>
+    <div class="when"><button class="chip" id="lToday">วันนี้</button></div>
+    <div class="dt one"><input type="date" id="l-date"></div>
+    <label class="l" for="l-who">ผลตรวจของ <span class="opt">ไม่ใส่ก็ได้</span></label>
+    <div class="when" id="lNames" style="margin-bottom:8px"></div>
+    <input id="l-who" placeholder="เช่น แม่" autocomplete="off">
+    <label class="l">ค่าที่ตรวจ <span class="opt">กรอกเฉพาะค่าที่มี</span></label>
+    <div id="lRows"></div>
+    <label class="l">เพิ่มรายการอื่น</label>
+    <div class="man lman"><input id="lcn" placeholder="ชื่อ เช่น ALT" autocomplete="off"><input id="lcu" placeholder="หน่วย" autocomplete="off"><button class="chip" id="lAdd">เพิ่ม</button></div>
+    <label class="l" for="l-note">โน้ต <span class="opt">ไม่ใส่ก็ได้</span></label>
+    <textarea id="l-note" class="short" placeholder="หมอบอกอะไร ปรับยาอะไร นัดครั้งหน้าเมื่อไร…"></textarea>
+    <button class="del" id="ldel" hidden>ลบผลตรวจนี้</button>
+  </section>
+
+  <section class="scr" id="s-more" hidden>
+    <div class="top"><h1>อื่นๆ</h1></div>
+    <div class="card thm">
+      <h2>หน้าจอ สว่าง / มืด</h2>
+      <div class="seg" id="thmSeg"><button data-th="light">☀︎ สว่าง</button><button data-th="dark">☾ มืด</button><button data-th="auto">ตามเครื่อง</button></div>
+      <p class="sub" id="thmInfo"></p>
+    </div>
+    <div class="card" id="bkCard">
+      <h2>สำรองข้อมูล</h2>
+      <p class="sub" id="bkInfo"></p>
+      <button class="btn" id="bkJson">สำรองผลตรวจทั้งหมด (.json)</button>
+      <p class="sub">ไฟล์สำรองรวมผลตรวจ รายการที่เพิ่มเอง และเกณฑ์เตือน เก็บไฟล์ไว้ใน iCloud หรือที่ปลอดภัย</p>
+    </div>
+    <div class="card">
+      <h2>นำเข้าไฟล์สำรอง</h2>
+      <p class="sub">เลือกไฟล์ .json ของสมุดสุขภาพ หรือไฟล์สำรอง .zip / .json ของสมุดใจ เพื่อย้ายผลตรวจที่เคยจดไว้มาที่นี่ ผลตรวจที่มีอยู่แล้วจะไม่ซ้ำ</p>
+      <button class="btn light" id="imBtn">เลือกไฟล์สำรอง</button>
+      <input type="file" id="imFile" accept=".zip,.json,application/zip,application/json" hidden>
+    </div>
+    <div class="card">
+      <h2>สำคัญ</h2>
+      <p>ข้อมูลทั้งหมดเก็บอยู่ในมือถือเครื่องนี้เท่านั้น ถ้าลบไอคอนแอปออกจากหน้าจอโฮม ข้อมูลจะหาย สำรองก่อนลบทุกครั้ง</p>
+      <p class="sub">ติดตั้งบน iPhone: เปิดใน Safari แล้วกดปุ่มแชร์ › เพิ่มไปยังหน้าจอโฮม</p>
+      <p class="sub">ค่าเกณฑ์ตั้งต้นเป็นค่าทั่วไปสำหรับผู้ใหญ่ ใช้ดูคร่าวๆ เท่านั้น ปรับตามที่หมอแนะนำได้</p>
+    </div>
+    <p class="sub" style="text-align:center" id="verLbl"></p>
+    <button class="btn light" id="chkUpd">ตรวจหาเวอร์ชันใหม่</button>
+  </section>
+
+  <nav class="nav">
+    <button data-go="labs" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/><path d="M3 12h4l2-3 3 6 2-3h7"/></svg>ผลตรวจ</button>
+    <button class="fab" id="fab" aria-label="จดผลตรวจใหม่">+</button>
+    <button data-go="more"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg>อื่นๆ</button>
+  </nav>
+  <div class="toast" id="toast"></div>
+  <div class="banner" id="banner" hidden></div>
+</div>
+<script src="jszip.min.js"></script>
+<script src="app.js?v=1.0.0"></script>
+</body>
+</html>

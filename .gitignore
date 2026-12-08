@@ -1,0 +1,5 @@
+# never commit personal backups or exports
+*.zip
+samudjai-*
+sukkhaphap-*
+.DS_Store
