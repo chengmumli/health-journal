@@ -1,8 +1,8 @@
 /* สมุดสุขภาพ — health checkup log PWA. All data stays on this device (IndexedDB). */
 'use strict';
 {
-const VER='1.3.0';
-const NEWS={'1.3.0':'ใส่รูปของแต่ละจานได้ หน้าอาหารโชว์ แคล คาร์บ โปรตีน ไขมัน ของแต่ละจาน กรอกค่าเองหรือเว้นไว้เติมทีหลังได้ (มีปุ่มคัดลอกคำถามไปถาม AI) และรายการจานของฉันพร้อมป้าย โปรตีนสูง คาร์บสูง ไขมันสูง เค็ม','1.2.0':'เมนูยา: จดยาและเวลากิน ติ๊กกินแล้วทุกวัน ดูย้อนหลัง 7 วัน และเพิ่มเตือนกินยาลงปฏิทิน iPhone ได้ วันเริ่มยาขึ้นในกราฟผลตรวจด้วย','1.1.0':'เมนูอาหาร: จดมื้ออาหาร นับแคลและโปรตีนจากตารางอาหารไทย จดน้ำและน้ำหนัก ตั้งเป้าหมายอาหาร และสรุปการกิน สัปดาห์/เดือน/ปี (นำเข้าข้อมูลอาหารจากไฟล์สำรองของสมุดใจได้)','1.0.0':'เวอร์ชันแรก: จดผลตรวจสุขภาพ เทียบครั้งก่อน กราฟแนวโน้ม เกณฑ์เตือน สำรองและนำเข้าไฟล์ (นำเข้าผลตรวจจากไฟล์สำรองของสมุดใจได้)'};
+const VER='1.4.0';
+const NEWS={'1.4.0':'หน้าอาหารเป็นรายการอาหาร: ดูว่าอาหารแต่ละอย่างให้แคล คาร์บ โปรตีน ไขมันเท่าไร ค้นหาและกรองตามป้ายได้ เพิ่มอาหารของตัวเองพร้อมรูปได้ (เอาเป้ารายวันออกจากแถบเมนูแล้ว)','1.3.0':'ใส่รูปของแต่ละจานได้ หน้าอาหารโชว์ แคล คาร์บ โปรตีน ไขมัน ของแต่ละจาน กรอกค่าเองหรือเว้นไว้เติมทีหลังได้ (มีปุ่มคัดลอกคำถามไปถาม AI) และรายการจานของฉันพร้อมป้าย โปรตีนสูง คาร์บสูง ไขมันสูง เค็ม','1.2.0':'เมนูยา: จดยาและเวลากิน ติ๊กกินแล้วทุกวัน ดูย้อนหลัง 7 วัน และเพิ่มเตือนกินยาลงปฏิทิน iPhone ได้ วันเริ่มยาขึ้นในกราฟผลตรวจด้วย','1.1.0':'เมนูอาหาร: จดมื้ออาหาร นับแคลและโปรตีนจากตารางอาหารไทย จดน้ำและน้ำหนัก ตั้งเป้าหมายอาหาร และสรุปการกิน สัปดาห์/เดือน/ปี (นำเข้าข้อมูลอาหารจากไฟล์สำรองของสมุดใจได้)','1.0.0':'เวอร์ชันแรก: จดผลตรวจสุขภาพ เทียบครั้งก่อน กราฟแนวโน้ม เกณฑ์เตือน สำรองและนำเข้าไฟล์ (นำเข้าผลตรวจจากไฟล์สำรองของสมุดใจได้)'};
 const TM=['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
 const pad=n=>String(n).padStart(2,'0');
 const ymd=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
@@ -255,7 +255,7 @@ function saveDay(k,patch){lsSet('daysDirty','1');const d=Object.assign({k},DAYS[
 function bar(v,max,limit){const pc=max?Math.min(100,v/max*100):0;return`<div class="bar"><i class="${limit&&v>max?'over':''}" style="width:${pc}%"></i></div>`}
 function nutCell(lbl,v,max,unit,limit){return`<div>${lbl} <b>${fmt(v)}</b>${max?` <small>/ ${fmt(max)} ${unit}</small>`:` <small>${unit}</small>`}${max?bar(v,max,limit):''}</div>`}
 /* per-dish nutrients: tags + small line */
-function dishTags(x){if(!x.k)return[];const t=[];if(x.p*4/x.k>=.3)t.push(['โปรตีนสูง',1]);if(x.c*4/x.k>=.55)t.push(['คาร์บสูง',0]);if(x.f*9/x.k>=.4)t.push(['ไขมันสูง',0]);if(x.na>=800)t.push(['เค็ม',0]);if(x.sg>=8)t.push(['หวาน',0]);return t}
+function dishTags(x){if(!x.k)return[];const t=[];if(x.p*4/x.k>=.3&&x.p>=5)t.push(['โปรตีนสูง',1]);if(x.c*4/x.k>=.55)t.push(['คาร์บสูง',0]);if(x.f*9/x.k>=.4)t.push(['ไขมันสูง',0]);if(x.na>=800)t.push(['เค็ม',0]);if(x.sg>=8)t.push(['หวาน',0]);return t}
 const myPh=n=>{const f=MYF.find(x=>x.n===n);return f&&f.ph||''};
 const dthumb=(n,cls='dth')=>{const p=myPh(n);return p?`<img class="${cls}" src="${esc(p)}" alt="">`:''};
 const tagHTML=x=>dishTags(x).map(([l,g])=>`<em class="dtag ${g?'good':''}">${l}</em>`).join('');
@@ -342,7 +342,7 @@ function closeMan(){$('fMan').hidden=true;$('mn').value='';fillNut('m',null);man
 $('manAdd').onclick=()=>{const f=manualItem();if(!f){toast($('mn').value.trim()?'ใส่ค่าเป็นตัวเลขนะ':'ใส่ชื่ออาหารก่อนนะ');return}
   if(manEdit!=null&&mcur.it[manEdit]){const it=mcur.it[manEdit];Object.assign(it,{n:f.n});for(const x of NK)it[x]=f[x];closeMan();renderMeal();saveDraftSoon();toast('แก้ค่าแล้ว แอปจำค่านี้ไว้ใช้ครั้งหน้า');return}
   closeMan();addItem(f);toast(f.k?'เพิ่มแล้ว แอปจำไว้ใช้ครั้งหน้า':'เพิ่มแล้ว เติมค่าทีหลังได้')};
-const aiAsk=(n)=>`ช่วยประมาณค่าสารอาหารของ "${n}" 1 จาน (ขนาดทั่วไปในไทย) ตอบเป็นตัวเลขอย่างเดียว:\nแคล (kcal):\nคาร์บ (g):\nโปรตีน (g):\nไขมัน (g):\nน้ำตาลที่เติม (g):\nโซเดียม (mg):`;
+const aiAsk=(n,u='จาน')=>`ช่วยประมาณค่าสารอาหารของ "${n}" 1 ${u} (ขนาดทั่วไปในไทย) ตอบเป็นตัวเลขอย่างเดียว:\nแคล (kcal):\nคาร์บ (g):\nโปรตีน (g):\nไขมัน (g):\nน้ำตาลที่เติม (g):\nโซเดียม (mg):`;
 $('manAI').onclick=async()=>{const n=$('mn').value.trim();if(!n){toast('ใส่ชื่ออาหารก่อนนะ');return}toast(await copyText(aiAsk(n))?'คัดลอกคำถามแล้ว ไปวางในแอป AI แล้วเอาตัวเลขมาใส่':'คัดลอกไม่ได้')};
 /* my dishes: every dish eaten or saved, with its nutrients and tags */
 function dishList(){const m=new Map(),cnt={};
@@ -352,17 +352,39 @@ function dishList(){const m=new Map(),cnt={};
 function renderDishes(){const L2=dishList();
   $('fMoods').innerHTML=L2.length?`<div class="day"><span><b>จานของฉัน</b></span><span>${L2.length} จาน</span></div><p class="sub" style="margin:0 0 6px">ค่าต่อ 1 จาน เรียงจากโปรตีนต่อแคลสูงสุด (ป้ายม่วง กินได้มาก · ป้ายส้ม ควรกินน้อย) แตะเพื่อแก้ค่า</p>`+
     L2.slice(0,40).map(d=>`<div class="meal dish" data-dish="${esc(d.n)}">${d.ph?`<img class="dth" src="${esc(d.ph)}" alt="">`:''}<div><div class="mh"><b>${esc(d.n)}</b><span>${d.k?fmt(d.k)+' kcal':'—'}</span></div><small class="${d.k?'sub':'lf'}">${nutLine(d)}${d.cnt?` · กิน ${d.cnt} ครั้ง`:''}</small>${tagHTML(d)}</div></div>`).join(''):''}
+/* food list: every food (built-in Thai table + eaten + my own) with its nutrients */
+let fcFilter='all',fcSort='p';
+const FCF=[['all','ทั้งหมด'],['my','ของฉัน'],['โปรตีนสูง','โปรตีนสูง'],['คาร์บสูง','คาร์บสูง'],['ไขมันสูง','ไขมันสูง'],['เค็ม','เค็ม'],['หวาน','หวาน']];
+function catalog(){const m=new Map(),cnt={};
+  for(const f of FD)m.set(f.n,Object.assign({},f,{src:'fd'}));
+  for(const x of M.slice().sort((a,b)=>a.d<b.d?-1:1))for(const i of x.it){cnt[i.n]=(cnt[i.n]||0)+1;if(!m.has(i.n))m.set(i.n,Object.assign({},i,{src:'eat'}))}
+  for(const f of MYF)m.set(f.n,Object.assign({},m.get(f.n)||{},f,{src:'my'}));
+  return[...m.values()].map(f=>Object.assign(f,{cnt:cnt[f.n]||0}))}
+const pRatio=d=>d.k?d.p*4/d.k:-1;
+function renderFoodList(){const all=catalog(),q=$('fcq').value.trim().toLowerCase();
+  let L2=all.filter(d=>(!q||d.n.toLowerCase().includes(q)||(d.al||'').toLowerCase().includes(q))&&(fcFilter==='all'||(fcFilter==='my'?d.src==='my'||d.cnt:dishTags(d).some(t=>t[0]===fcFilter))));
+  L2.sort(fcSort==='k'?(a,b)=>(!a.k)-(!b.k)||a.k-b.k:fcSort==='n'?(a,b)=>a.n.localeCompare(b.n,'th'):(a,b)=>(!a.k)-(!b.k)||pRatio(b)-pRatio(a)||b.cnt-a.cnt);
+  $('fcSub').textContent=`${all.length} รายการ · ของฉัน ${all.filter(d=>d.src==='my').length}`;
+  $('fcF').innerHTML=FCF.map(([k,l])=>`<button class="chip ${fcFilter===k?'on':''}" data-fcf="${k}">${l}</button>`).join('');
+  document.querySelectorAll('[data-fs]').forEach(b=>b.classList.toggle('on',b.dataset.fs===fcSort));
+  const N=60;$('fcList').innerHTML=L2.length?L2.slice(0,N).map(d=>`<div class="meal dish" data-dish="${esc(d.n)}">${d.ph?`<img class="dth" src="${esc(d.ph)}" alt="">`:''}<div><div class="mh"><b>${esc(d.n)}</b><span>${d.k?fmt(d.k)+' kcal':'—'}</span></div><small class="${d.k?'sub':'lf'}">ต่อ 1 ${esc(d.u||'จาน')} · ${nutLine(d)}</small>${tagHTML(d)}${d.src==='my'?'<em class="dtag mine">ของฉัน</em>':''}</div></div>`).join('')+(L2.length>N?`<p class="sub" style="text-align:center">แสดง ${N} จาก ${L2.length} รายการ พิมพ์ค้นหาเพื่อดูเพิ่ม</p>`:'')
+    :`<div class="empty">${q?`ไม่พบ "${esc(q)}"<br>กด + เพื่อเพิ่มอาหารนี้`:'ยังไม่มีรายการ'}</div>`}
+$('fcq').addEventListener('input',renderFoodList);
 let dOrig=null,dApply=true,dPh='';
 function renderDPh(){$('dPh').innerHTML=dPh?`<div class="ph dph"><img src="${esc(dPh)}" data-dcrop="1" alt=""><button data-drm="1" aria-label="ลบรูป">×</button></div>`:`<button class="addph dph" id="dAddPh"><b>+</b>เพิ่มรูปจานนี้</button>`}
 $('d-file').addEventListener('change',async ev=>{const f=ev.target.files[0];ev.target.value='';if(!f)return;const src=await loadScaled(f,2400);if(!src){toast('เปิดรูปนี้ไม่ได้');return}const d=await cropImage(src);if(d){dPh=await loadScaled(d,640)||d;renderDPh()}});
-function openDish(n){const d=dishList().find(x=>x.n===n);if(!d)return;dOrig=n;dApply=true;dPh=d.ph||'';renderDPh();$('dn').value=d.n;fillNut('d',d);$('dApply').classList.toggle('on',dApply);
-  $('dUsed').textContent=d.cnt?`ใช้กับ ${d.cnt} รายการในมื้อที่จดไว้แล้วด้วย`:'ใช้กับมื้อที่จดไว้แล้วด้วย';show('dish')}
+function openDish(n){const d=n==null?{n:$('fcq').value.trim(),u:'จาน',cnt:0}:catalog().find(x=>x.n===n);if(!d)return;dOrig=n;dApply=true;dPh=d.ph||'';renderDPh();$('dn').value=d.n;$('du').value=d.u||'จาน';fillNut('d',d);$('dApply').classList.toggle('on',dApply);
+  $('dApply').hidden=!d.cnt;$('dUsed').textContent=`ใช้กับ ${d.cnt} รายการในมื้อที่จดไว้แล้วด้วย`;$('dTitle').textContent=n==null?'อาหารใหม่':'ค่าสารอาหาร';
+  $('ddel').hidden=!MYF.some(x=>x.n===n);$('ddel').textContent=FD.some(x=>x.n===n)?'กลับไปใช้ค่าในตารางของแอป':'ลบอาหารนี้';ddelArmed=false;$('ddel').classList.remove('sure');show('dish')}
+let ddelArmed=false;
+function delDish(){if(!ddelArmed){ddelArmed=true;const b=$('ddel');b.classList.add('sure');b.textContent='แตะอีกครั้งเพื่อยืนยัน';return}
+  MYF=MYF.filter(x=>x.n!==dOrig);DB.setMeta('myfoods',MYF).catch(()=>{});curScr='saved';renderAll();show('food');toast('เรียบร้อย')}
 async function saveDish(){const n=$('dn').value.trim(),v=readNut('d');if(!n){toast('ใส่ชื่ออาหารก่อนนะ');return}if(!v){toast('ใส่ค่าเป็นตัวเลขนะ');return}
-  const f=Object.assign({n,u:'จาน',tg:'',my:1},v);if(dPh)f.ph=dPh;saveMy(f,dOrig);let ch=[];
-  if(dApply){const now=Date.now();for(const m of M){let hit=false;for(const i of m.it)if(i.n===dOrig){i.n=n;for(const x of NK)i[x]=v[x];hit=true}if(hit){m.u=now;ch.push(m)}}
+  const f=Object.assign({n,u:$('du').value.trim()||'จาน',tg:'',my:1},v);if(dPh)f.ph=dPh;saveMy(f,dOrig);let ch=[];
+  if(dApply&&dOrig!=null&&!$('dApply').hidden){const now=Date.now();for(const m of M){let hit=false;for(const i of m.it)if(i.n===dOrig){i.n=n;for(const x of NK)i[x]=v[x];hit=true}if(hit){m.u=now;ch.push(m)}}
     if(ch.length)await DB.putIn('meals',ch).catch(()=>toast('บันทึกไม่สำเร็จ'))}
-  curScr='saved';renderAll();show('food');toast(ch.length?`แก้ค่าแล้ว อัปเดต ${ch.length} มื้อ`:'แก้ค่าแล้ว')}
-$('dAI').onclick=async()=>{const n=$('dn').value.trim();if(!n)return;toast(await copyText(aiAsk(n))?'คัดลอกคำถามแล้ว ไปวางในแอป AI แล้วเอาตัวเลขมาใส่':'คัดลอกไม่ได้')};
+  curScr='saved';renderAll();show('food');toast(ch.length?`บันทึกแล้ว อัปเดต ${ch.length} มื้อ`:dOrig==null?'เพิ่มอาหารแล้ว':'บันทึกแล้ว')}
+$('dAI').onclick=async()=>{const n=$('dn').value.trim();if(!n){toast('ใส่ชื่ออาหารก่อนนะ');return}toast(await copyText(aiAsk(n,$('du').value.trim()||'จาน'))?'คัดลอกคำถามแล้ว ไปวางในแอป AI แล้วเอาตัวเลขมาใส่':'คัดลอกไม่ได้')};
 $('dApply').onclick=()=>{dApply=!dApply;$('dApply').classList.toggle('on',dApply)};
 $('fq').addEventListener('input',renderSearch);
 $('m-note').addEventListener('input',saveDraftSoon);
@@ -594,7 +616,7 @@ function smallPhoto(d){const o=SZ[bkSz];if(!o.max)return Promise.resolve(d);retu
 async function smallList(list){const out=[];for(const e of list){const c=Object.assign({},e);c.p=[];for(const d of e.p||[])c.p.push(await smallPhoto(d));out.push(c)}return out}
 function bkInfo(){const last=lsGet('lastBackup'),pn=pending().length,days=last?Math.floor((Date.now()-new Date(last))/864e5):null;
   $('bkInfo').textContent=`${L.length} ผลตรวจ · ${M.length} มื้อ · ${MD.length} ยา · สำรองล่าสุด: ${last?thd(new Date(last))+(days>0?` (${days} วันก่อน)`:' (วันนี้)'):'ยังไม่เคยสำรอง'}${pn?` · มีเรื่องใหม่ ${pn} เรื่องที่ยังไม่ได้สำรอง`:''}`;
-  $('bkCard').classList.toggle('warn',pn>0);$('verLbl').textContent=`สมุดสุขภาพ เวอร์ชัน ${VER}`;goalCard()}
+  $('bkCard').classList.toggle('warn',pn>0);$('verLbl').textContent=`สมุดสุขภาพ เวอร์ชัน ${VER}`;}
 async function saveFile(blob,name,type){
   const file=new File([blob],name,{type});
   if(navigator.canShare&&navigator.canShare({files:[file]})){
@@ -653,27 +675,28 @@ $('imBtn').onclick=()=>$('imFile').click();
 $('imFile').addEventListener('change',ev=>{const f=ev.target.files[0];ev.target.value='';if(f)importFile(f)});
 
 /* ---------- navigation ---------- */
-const SCR=['labs','labi','lab','meds','med','food','meal','goal','dish','sum','more'];
-const NAVOF={labi:'labs',lab:'labs',meal:'food',goal:'more',med:'meds',dish:'food'};
+const SCR=['labs','labi','lab','meds','med','food','day','meal','goal','dish','sum','more'];
+const NAVOF={labi:'labs',lab:'labs',meal:'food',goal:'more',med:'meds',dish:'food',day:'food',sum:'food'};
 function show(v){
   if(curScr==='meal'&&v!=='meal'){flushDraft();if(mdraft)toast('เก็บที่จดไว้ให้แล้ว กด + ในหน้าอาหารเพื่อจดต่อ')}
   if(v==='goal'&&curScr!=='goal')openGoal();
   if(curScr==='lab'&&v!=='lab'){flushDraft();if(ldraft)toast('เก็บที่จดไว้ให้แล้ว แตะผลตรวจเดิมหรือกด + เพื่อจดต่อ')}
   curScr=v;
-  const sv=v==='lab'||v==='meal'||v==='goal'||v==='med'||v==='dish',fab=$('fab');fab.textContent=sv?'บันทึก':'+';fab.classList.toggle('fsave',sv);fab.setAttribute('aria-label',sv?'บันทึก':v==='food'||v==='sum'?'จดมื้อใหม่':v==='meds'?'เพิ่มยา':'จดผลตรวจใหม่');
+  const sv=v==='lab'||v==='meal'||v==='goal'||v==='med'||v==='dish',fab=$('fab');fab.textContent=sv?'บันทึก':'+';fab.classList.toggle('fsave',sv);fab.setAttribute('aria-label',sv?'บันทึก':v==='food'?'เพิ่มอาหาร':v==='day'||v==='sum'?'จดมื้อใหม่':v==='meds'?'เพิ่มยา':'จดผลตรวจใหม่');
   SCR.forEach(s=>$('s-'+s).hidden=s!==v);
   document.querySelectorAll('.nav [data-go]').forEach(b=>b.classList.toggle('on',b.dataset.go===(NAVOF[v]||v)));
   if(v==='labs')renderLabs();
   if(v==='labi')renderLabItem();
   if(v==='more')bkInfo();
-  if(v==='food')renderFood();
+  if(v==='food')renderFoodList();
+  if(v==='day')renderFood();
   if(v==='sum')renderSum();
   if(v==='meds')renderMeds();
   $('s-'+v).scrollTop=0;
 }
 document.addEventListener('click',ev=>{
   const T=ev.target;
-  if(T.closest('#fab')){curScr==='lab'?saveLab():curScr==='meal'?saveMeal():curScr==='goal'?saveGoal():curScr==='med'?saveMed():curScr==='dish'?saveDish():curScr==='meds'?openMed(null):curScr==='food'||curScr==='sum'?openMeal(null):openLab(null);return}
+  if(T.closest('#fab')){curScr==='lab'?saveLab():curScr==='meal'?saveMeal():curScr==='goal'?saveGoal():curScr==='med'?saveMed():curScr==='dish'?saveDish():curScr==='meds'?openMed(null):curScr==='food'?openDish(null):curScr==='day'||curScr==='sum'?openMeal(null):openLab(null);return}
   const g=T.closest('[data-go]');if(g){show(g.dataset.go);return}
   if(T.closest('#lCopy')){copyLabs();return}
   if(labClick(T))return;
@@ -696,6 +719,9 @@ document.addEventListener('click',ev=>{
   if(T.closest('#dAddPh')){$('d-file').click();return}
   if(T.closest('[data-drm]')){dPh='';renderDPh();return}
   if(T.closest('[data-dcrop]')){cropImage(dPh).then(async d=>{if(d){dPh=await loadScaled(d,640)||d;renderDPh()}});return}
+  const fcf=T.closest('[data-fcf]');if(fcf){fcFilter=fcf.dataset.fcf;renderFoodList();return}
+  const fs=T.closest('[data-fs]');if(fs){fcSort=fs.dataset.fs;renderFoodList();return}
+  if(T.closest('#ddel')){delDish();return}
   const dz2=T.closest('[data-dish]');if(dz2){openDish(dz2.dataset.dish);return}
   const qu=T.closest('[data-qu]');if(qu){const i=mcur.it[+qu.dataset.qu];i.q=Math.min(10,i.q+.5);renderMeal();saveDraftSoon();return}
   const qd=T.closest('[data-qd]');if(qd){const i=mcur.it[+qd.dataset.qd];i.q=Math.max(.5,i.q-.5);renderMeal();saveDraftSoon();return}
@@ -708,7 +734,7 @@ document.addEventListener('click',ev=>{
   const ac=T.closest('[data-act]');if(ac){gEdit.act=+ac.dataset.act;renderGoalForm();return}
 });
 let tt;function toast(m){const t=$('toast');t.textContent=m;t.classList.add('show');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('show'),2600)}
-function renderAll(){TODAY=new Date();renderLabs();renderMeds();renderFood();if(curScr==='labi')renderLabItem();if(curScr==='sum')renderSum()}
+function renderAll(){TODAY=new Date();renderLabs();renderMeds();renderFood();renderFoodList();if(curScr==='labi')renderLabItem();if(curScr==='sum')renderSum()}
 document.addEventListener('visibilitychange',()=>{if(document.hidden){flushDraft();return}
   const was=ymd(TODAY);TODAY=new Date();if(ymd(TODAY)!==was){if(fSel===was)fSel=ymd(TODAY);renderAll()}});
 

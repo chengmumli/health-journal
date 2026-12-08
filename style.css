@@ -116,7 +116,7 @@ pre.out{white-space:pre-wrap;font:13px/1.5 Sarabun,sans-serif;background:var(--b
 .warn{background:color-mix(in srgb,var(--m1) 25%,var(--card))}
 
 /* nav */
-.nav{position:absolute;left:0;right:0;bottom:0;height:calc(84px + env(safe-area-inset-bottom,0px));background:var(--paper);border-top:1px solid var(--line);display:grid;grid-template-columns:1.5fr 1.5fr 84px 1fr 1fr 1fr;align-items:center;padding-bottom:calc(14px + env(safe-area-inset-bottom,0px));z-index:3}
+.nav{position:absolute;left:0;right:0;bottom:0;height:calc(84px + env(safe-area-inset-bottom,0px));background:var(--paper);border-top:1px solid var(--line);display:grid;grid-template-columns:1fr 1fr 96px 1fr 1fr;align-items:center;padding-bottom:calc(14px + env(safe-area-inset-bottom,0px));z-index:3}
 .nav button{background:none;border:0;color:var(--soft);font:500 13px Mitr,sans-serif;display:grid;justify-items:center;gap:2px;cursor:pointer;padding:6px 0}
 .nav button.on{color:var(--plum)}
 .nav svg{width:24px;height:24px}
@@ -304,3 +304,8 @@ textarea.short{min-height:80px}
 .fitn{display:flex;gap:8px;align-items:flex-start}
 .dph{width:100%;aspect-ratio:4/3;margin-top:4px}
 .dph img{border-radius:16px}
+/* food list */
+.fcf{margin:10px 0 8px}.fcf .chip{min-height:34px;padding:5px 12px;font-size:14px}
+.fcs{display:flex;margin-bottom:6px}.fcs button{flex:1;padding:6px 4px;font-size:13px}
+.dtag.mine{background:var(--bg);color:var(--soft)}
+.dnu{grid-template-columns:minmax(0,1fr) 96px}
