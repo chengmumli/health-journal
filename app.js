@@ -1,8 +1,8 @@
 /* สมุดสุขภาพ — health checkup log PWA. All data stays on this device (IndexedDB). */
 'use strict';
 {
-const VER='1.0.0';
-const NEWS={'1.0.0':'เวอร์ชันแรก: จดผลตรวจสุขภาพ เทียบครั้งก่อน กราฟแนวโน้ม เกณฑ์เตือน สำรองและนำเข้าไฟล์ (นำเข้าผลตรวจจากไฟล์สำรองของสมุดใจได้)'};
+const VER='1.1.0';
+const NEWS={'1.1.0':'เมนูอาหาร: จดมื้ออาหาร นับแคลและโปรตีนจากตารางอาหารไทย จดน้ำและน้ำหนัก ตั้งเป้าหมายอาหาร และสรุปการกิน สัปดาห์/เดือน/ปี (นำเข้าข้อมูลอาหารจากไฟล์สำรองของสมุดใจได้)','1.0.0':'เวอร์ชันแรก: จดผลตรวจสุขภาพ เทียบครั้งก่อน กราฟแนวโน้ม เกณฑ์เตือน สำรองและนำเข้าไฟล์ (นำเข้าผลตรวจจากไฟล์สำรองของสมุดใจได้)'};
 const TM=['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
 const pad=n=>String(n).padStart(2,'0');
 const ymd=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
@@ -15,12 +15,24 @@ const $=id=>document.getElementById(id);
 const lsGet=k=>{try{return localStorage.getItem('hj-'+k)}catch(_){return null}};
 const lsSet=(k,v)=>{try{localStorage.setItem('hj-'+k,v)}catch(_){}};
 const num=v=>{const n=parseFloat(String(v).replace(',','.'));return isFinite(n)&&n>0?n:null};
+const ML=['เศร้ามาก','เศร้า','เฉยๆ','ดี','สุขมาก'];
+const col=m=>`var(--m${m})`;
+const TMF=['มกราคม','กุมภาพันธ์','มีนาคม','เมษายน','พฤษภาคม','มิถุนายน','กรกฎาคม','สิงหาคม','กันยายน','ตุลาคม','พฤศจิกายน','ธันวาคม'];
+const TDF=['อาทิตย์','จันทร์','อังคาร','พุธ','พฤหัสบดี','ศุกร์','เสาร์'];
+const hm=d=>`${pad(d.getHours())}:${pad(d.getMinutes())}`;
+const face=m=>`<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="${col(m)}"/><circle cx="8.5" cy="10" r="1.3" fill="#2f2236"/><circle cx="15.5" cy="10" r="1.3" fill="#2f2236"/><path d="M7.5 15.5Q12 ${15.5+m*1.8} 16.5 15.5" stroke="#2f2236" stroke-width="1.5" fill="none" stroke-linecap="round"/></svg>`;
+const clampM=v=>Math.max(-2,Math.min(2,Math.round(v)));
+const E=[];/* no feelings journal in this app */
+let TODAY=new Date();
+const avg=a=>a.reduce((s,e)=>s+e.m,0)/a.length;
+const thumbs=e=>e.p&&e.p.length?`<div class="thumbs">${e.p.slice(0,3).map((src,i)=>`<img src="${esc(src)}" data-ph="${esc(e.id)}:${i}" alt="">`).join('')}${e.p.length>3?`<span>+${e.p.length-3}</span>`:''}</div>`:'';
+const byDay=()=>({});
 
 /* ---------- storage (IndexedDB) ---------- */
 const DB={
   db:null,
-  open(){return new Promise((res,rej)=>{const r=indexedDB.open('sukkhaphap',1);r.onupgradeneeded=()=>{const db=r.result,has=n=>db.objectStoreNames.contains(n);
-    if(!has('labs'))db.createObjectStore('labs',{keyPath:'id'});if(!has('meta'))db.createObjectStore('meta')};r.onsuccess=()=>{this.db=r.result;res()};r.onerror=()=>rej(r.error)})},
+  open(){return new Promise((res,rej)=>{const r=indexedDB.open('sukkhaphap',2);r.onupgradeneeded=()=>{const db=r.result,has=n=>db.objectStoreNames.contains(n);
+    if(!has('labs'))db.createObjectStore('labs',{keyPath:'id'});if(!has('meta'))db.createObjectStore('meta');if(!has('meals'))db.createObjectStore('meals',{keyPath:'id'});if(!has('days'))db.createObjectStore('days',{keyPath:'k'})};r.onsuccess=()=>{this.db=r.result;res()};r.onerror=()=>rej(r.error)})},
   tx(store,mode,fn){return new Promise((res,rej)=>{const t=this.db.transaction(store,mode),s=t.objectStore(store);const out=fn(s);t.oncomplete=()=>res(out&&out.result);t.onerror=()=>rej(t.error)})},
   allOf(st){return this.tx(st,'readonly',s=>s.getAll())},
   putIn(st,a){return this.tx(st,'readwrite',s=>{a.forEach(e=>s.put(e))})},
@@ -30,7 +42,9 @@ const DB={
 };
 let curScr='labs',dTimer;
 function saveDraftSoon(){clearTimeout(dTimer);dTimer=setTimeout(flushDraft,400)}
-function flushDraft(){clearTimeout(dTimer);if(curScr!=='lab')return;
+function flushDraft(){clearTimeout(dTimer);
+  if(curScr==='meal'){mdraft=mEmpty()||(mcur.id&&JSON.stringify(mState())===mOrig)?null:mState();DB.setMeta('mdraft',mdraft).catch(()=>{});return}
+  if(curScr!=='lab')return;
   ldraft=lEmpty()&&!lcur.id||(lcur.id&&JSON.stringify(lState())===lOrig)?null:lState();DB.setMeta('ldraft',ldraft).catch(()=>{})}
 /* ---------- checkups ---------- */
 /* preset lab items: key, name, Thai hint, unit, default high limit, default low limit (general adult values, editable in-app) */
@@ -156,6 +170,299 @@ async function copyText(t){
 async function copyLabs(){const t=labText(labsOf(labWho)),o=$('lOut');o.textContent=t;o.hidden=false;
   toast(await copyText(t)?'คัดลอกแล้ว ไปวางในแอป AI ได้เลย':'คัดลอกไม่ได้ กดค้างที่ข้อความด้านล่างเพื่อคัดลอกเอง')}
 
+/* ---------- food: meals, water, weight, goal (from สมุดใจ) ---------- */
+const phArr=()=>mcur.p;
+function renderPhotos(){$('mPhotos').innerHTML=phArr().map((src,i)=>`<div class="ph"><img src="${esc(src)}" data-crop="${i}" alt=""><button data-rmph="${i}" aria-label="ลบรูป">×</button></div>`).join('')+`<button class="addph" id="addph"><b>+</b>เพิ่มรูป</button>`}
+/* photos: load scaled, crop, store as ~1280px JPEG */
+function loadScaled(srcOrFile,max){return new Promise(res=>{const isFile=typeof srcOrFile!=='string',url=isFile?URL.createObjectURL(srcOrFile):srcOrFile,im=new Image();
+  im.onload=()=>{const k=Math.min(1,max/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);if(isFile)URL.revokeObjectURL(url);res(c.toDataURL('image/jpeg',.88))};
+  im.onerror=()=>{if(isFile)URL.revokeObjectURL(url);res(null)};im.src=url})}
+function cropImage(src){return new Promise(done=>{
+  const R=[['อิสระ',0],['1:1',1],['4:3',4/3],['3:4',3/4]];
+  const ov=document.createElement('div');ov.className='crop';
+  ov.innerHTML=`<div class="cbar"><button class="ghost" data-c="cancel">ยกเลิก</button><b>ครอปรูป</b><button class="cok" data-c="ok">ใช้รูปนี้</button></div>
+    <div class="stage"><img alt=""><div class="cbox"><span class="g1"></span><span class="g2"></span><i data-k="nw"></i><i data-k="ne"></i><i data-k="sw"></i><i data-k="se"></i></div></div>
+    <div class="ctools">${R.map((x,i)=>`<button class="chip ${i?'':'on'}" data-r="${i}">${x[0]}</button>`).join('')}<button class="chip" data-c="rot">หมุน ↻</button><button class="chip" data-c="full">ไม่ครอป</button></div>`;
+  $('app').appendChild(ov);
+  const stage=ov.querySelector('.stage'),img=ov.querySelector('img'),box=ov.querySelector('.cbox');
+  let ratio=0,k=1,dw=0,dh=0,ox=0,oy=0,rect={x:0,y:0,w:0,h:0},drag=null;
+  const draw=()=>{box.style.left=ox+rect.x+'px';box.style.top=oy+rect.y+'px';box.style.width=rect.w+'px';box.style.height=rect.h+'px'};
+  const setRatio=r=>{ratio=r;if(!r){rect={x:0,y:0,w:dw,h:dh}}else{let w=dw,h=w/r;if(h>dh){h=dh;w=h*r}rect={x:(dw-w)/2,y:(dh-h)/2,w,h}}draw()};
+  const layout=()=>{const sw=stage.clientWidth,sh=stage.clientHeight;k=Math.min(sw/img.naturalWidth,sh/img.naturalHeight);dw=img.naturalWidth*k;dh=img.naturalHeight*k;ox=(sw-dw)/2;oy=(sh-dh)/2;
+    Object.assign(img.style,{left:ox+'px',top:oy+'px',width:dw+'px',height:dh+'px'});setRatio(ratio)};
+  img.onload=layout;img.src=src;
+  const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+  box.addEventListener('pointerdown',e=>{e.preventDefault();drag={k:e.target.dataset.k||'move',px:e.clientX,py:e.clientY,r:Object.assign({},rect)};box.setPointerCapture(e.pointerId)});
+  box.addEventListener('pointermove',e=>{if(!drag)return;const dx=e.clientX-drag.px,dy=e.clientY-drag.py,r=drag.r,K=drag.k;
+    if(K==='move'){rect.x=clamp(r.x+dx,0,dw-r.w);rect.y=clamp(r.y+dy,0,dh-r.h);draw();return}
+    const ax=K.includes('w')?r.x+r.w:r.x,ay=K.includes('n')?r.y+r.h:r.y;
+    const px=clamp((K.includes('w')?r.x:r.x+r.w)+dx,0,dw),py=clamp((K.includes('n')?r.y:r.y+r.h)+dy,0,dh);
+    let w=Math.max(40,Math.abs(px-ax)),h=Math.max(40,Math.abs(py-ay));
+    if(ratio){if(w/h>ratio)w=h*ratio;else h=w/ratio}
+    const W=K.includes('w')?ax:dw-ax,H=K.includes('n')?ay:dh-ay;if(w>W){w=W;if(ratio)h=w/ratio}if(h>H){h=H;if(ratio)w=h*ratio}
+    rect={x:K.includes('w')?ax-w:ax,y:K.includes('n')?ay-h:ay,w,h};draw()});
+  const end=()=>{drag=null};box.addEventListener('pointerup',end);box.addEventListener('pointercancel',end);
+  const out=(sx,sy,sw,sh)=>{const s=Math.min(1,1280/Math.max(sw,sh)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(sw*s));c.height=Math.max(1,Math.round(sh*s));c.getContext('2d').drawImage(img,sx,sy,sw,sh,0,0,c.width,c.height);return c.toDataURL('image/jpeg',.8)};
+  const finish=v=>{ro.disconnect();ov.remove();done(v)};
+  const ro=new ResizeObserver(()=>{if(img.naturalWidth)layout()});ro.observe(stage);
+  ov.addEventListener('click',e=>{const t=e.target.closest('[data-c],[data-r]');if(!t)return;e.stopPropagation();
+    if(t.dataset.r!==undefined){ov.querySelectorAll('[data-r]').forEach(b=>b.classList.toggle('on',b===t));setRatio(R[+t.dataset.r][1]);return}
+    const c=t.dataset.c;
+    if(c==='cancel')finish(null);
+    else if(c==='full')finish(out(0,0,img.naturalWidth,img.naturalHeight));
+    else if(c==='ok')finish(out(rect.x/k,rect.y/k,rect.w/k,rect.h/k));
+    else if(c==='rot'){const cv=document.createElement('canvas');cv.width=img.naturalHeight;cv.height=img.naturalWidth;const g=cv.getContext('2d');g.translate(cv.width,0);g.rotate(Math.PI/2);g.drawImage(img,0,0);img.src=cv.toDataURL('image/jpeg',.9)}
+  });
+})}
+$('f-file').addEventListener('change',async ev=>{const fs=[...ev.target.files];ev.target.value='';if(!fs.length)return;
+  for(const f of fs){const src=await loadScaled(f,2400);if(!src){toast('เปิดรูปนี้ไม่ได้');continue}const d=await cropImage(src);if(d){phArr().push(d);renderPhotos();saveDraftSoon()}}});
+const FD=(window.FOODS||[]).map(r=>({n:r[0],u:r[1],k:r[2],p:r[3],c:r[4],f:r[5],na:r[6],sg:r[7],tg:r[8]||'',al:r[9]||''}));
+const TIPS=window.FOOD_TIPS||{};
+const NK=['k','p','c','f','na','sg'];
+const MK=[['b','เช้า'],['l','กลางวัน'],['d','เย็น'],['s','ของว่าง'],['k','เครื่องดื่ม']];
+const MKL=Object.fromEntries(MK);
+const AFX=['อิ่มพอดี','อิ่มมาก','ยังหิว','หิวเร็ว','ท้องอืด','ง่วง','มีแรง','รู้สึกผิด'];
+const ACT=[['แทบไม่ออกกำลัง',1.2],['ออกกำลัง 2–4 วัน/สัปดาห์',1.4],['ออกกำลัง 5 วันขึ้นไป',1.55]];
+let M=[],DAYS={},GIN=null,GOAL=null,MYF=[],mdraft=null,mOrig='',fSel=ymd(TODAY);
+const fmt=n=>Math.round(n).toLocaleString('en-US');
+const fmt1=n=>(Math.round(n*10)/10).toString();
+const L1=ml=>(ml/1000).toFixed(1);
+const qtxt=q=>{const w=Math.floor(q),h=q-w>=.5;return w?`${w}${h?'½':''}`:'½'};
+const tot=items=>{const t={k:0,p:0,c:0,f:0,na:0,sg:0};for(const i of items||[])for(const x of NK)t[x]+=(+i[x]||0)*(+i.q||1);return t};
+const mealsOn=k=>M.filter(m=>m.d.startsWith(k)).sort((a,b)=>a.d<b.d?-1:1);
+const dayTot=k=>tot(mealsOn(k).flatMap(m=>m.it));
+const moodLbl=v=>ML[clampM(v)+2];
+
+function calcGoal(g){
+  if(!g||!g.w||!g.h||!g.age)return null;
+  const bmr=10*g.w+6.25*g.h-5*g.age+(g.sex==='f'?-161:5),tdee=bmr*(g.act||1.4);
+  const lose=g.t&&g.t<g.w,def=lose?450:0,floor=g.sex==='f'?1200:1500;
+  let k=Math.round((tdee-def)/25)*25;const low=k<floor;k=Math.max(k,floor);if(g.k)k=g.k;
+  const p=g.p||Math.round(1.75*g.w/5)*5,f=Math.round(k*.27/9),c=Math.max(0,Math.round((k-p*4-f*9)/4));
+  const wt=Math.max(1500,Math.round(g.w*30/250)*250),wtHi=Math.round(g.w*35/50)*50;
+  const weeks=lose?(g.w-g.t)*7700/(def*7):0;
+  return{bmr,tdee,k,p,f,c,fib:Math.round(14*k/1000),sg:24,na:2000,wt,wtHi,low,lose,weeks,t:g.t};
+}
+const tgt=k=>{if(!GOAL)return null;const r=DAYS[k]&&DAYS[k].run;return Object.assign({},GOAL,r?{k:GOAL.k+100,c:GOAL.c+25,wt:GOAL.wt+500}:{})};
+const goodDay=(t,g)=>g&&t.k<=g.k+100&&t.p>=g.p*.9;
+function saveDay(k,patch){lsSet('daysDirty','1');const d=Object.assign({k},DAYS[k],patch,{u:Date.now()});DAYS[k]=d;DB.putIn('days',[d]).catch(()=>toast('บันทึกไม่สำเร็จ พื้นที่ในเครื่องอาจเต็ม'))}
+
+/* food day screen */
+function bar(v,max,limit){const pc=max?Math.min(100,v/max*100):0;return`<div class="bar"><i class="${limit&&v>max?'over':''}" style="width:${pc}%"></i></div>`}
+function nutCell(lbl,v,max,unit,limit){return`<div>${lbl} <b>${fmt(v)}</b>${max?` <small>/ ${fmt(max)} ${unit}</small>`:` <small>${unit}</small>`}${max?bar(v,max,limit):''}</div>`}
+function mealHTML(m){
+  const t=tot(m.it),d=parse(m.d);
+  const items=m.it.map(i=>`<li><span>${esc(i.n)} ${i.q!==1?'×'+qtxt(i.q):''}</span><span>${fmt(i.k*i.q)}</span></li>`).join('');
+  const af=m.m!==null&&m.m!==undefined||m.fx&&m.fx.length?`<div class="after">${m.m!==null&&m.m!==undefined?face(m.m):''}<span>หลังกิน: ${esc([m.m!==null&&m.m!==undefined?ML[m.m+2]:'',...(m.fx||[])].filter(Boolean).join(' · '))}</span></div>`:`<div class="after ask">+ หลังกินรู้สึกยังไง</div>`;
+  return`<div class="meal" data-meal="${esc(m.id)}"><div class="mh"><b>${hm(d)} · ${MKL[m.k]||'มื้อ'}</b><span>${fmt(t.k)} kcal</span></div><ul>${items}</ul>${m.s?`<p class="sub" style="margin:4px 0 0;white-space:pre-wrap">${esc(m.s)}</p>`:''}${thumbs(m)}${af}</div>`;
+}
+function renderFood(){
+  const k=fSel,sd=parse(k),g=tgt(k),t=dayTot(k),day=DAYS[k]||{},ms=mealsOn(k);
+  const diff=Math.round((new Date(TODAY.getFullYear(),TODAY.getMonth(),TODAY.getDate())-sd)/864e5);
+  $('fdLbl').textContent=`${diff===0?'วันนี้':diff===1?'เมื่อวาน':'วัน'+TDF[sd.getDay()]} ${thd(sd)}`;
+  $('fGoalLbl').textContent=GOAL?`เป้า ${fmt(GOAL.k)} kcal · โปรตีน ${GOAL.p} g`:'ยังไม่ได้ตั้งเป้า';
+  $('runDay').classList.toggle('on',!!day.run);
+  let h;
+  if(g){const left=g.k-t.k;
+    h=`<div class="big"><b>${fmt(t.k)}</b><span>/ ${fmt(g.k)} kcal · ${left>=0?`เหลือ ${fmt(left)}`:`เกิน ${fmt(-left)}`}</span></div>${bar(t.k,g.k,true)}
+    <div class="nut">${nutCell('โปรตีน',t.p,g.p,'g')}${nutCell('คาร์บ',t.c,g.c,'g',true)}${nutCell('ไขมัน',t.f,g.f,'g',true)}${nutCell('น้ำตาลที่เติม',t.sg,g.sg,'g',true)}${nutCell('โซเดียม',t.na,g.na,'mg',true)}</div>`;
+    const warn=[];if(t.na>g.na)warn.push('โซเดียมเกินวันนี้ พรุ่งนี้เช้าหน้าอาจบวมและน้ำหนักขึ้นได้ ไม่ใช่ไขมัน ดื่มน้ำให้ถึงเป้าช่วยได้');
+    if(t.sg>g.sg)warn.push('น้ำตาลที่เติมเกิน 6 ช้อนชาแล้ว');
+    if(ms.length&&diff>0&&t.k<1200)warn.push('แคลวันนี้น้อยมาก ถ้าจดครบแล้ว อย่ากินต่ำกว่า 1,500 kcal นะ');
+    h+=warn.map(w=>`<div class="tip">${w}</div>`).join('');
+  }else h=`<div class="big"><b>${fmt(t.k)}</b><span>kcal · โปรตีน ${fmt(t.p)} g</span></div><button class="btn light" data-go="goal">ตั้งเป้าหมายตามคู่มือ</button>`;
+  $('fTotals').innerHTML=h;
+  const wt=day.wt||0,goalWt=g?g.wt:2000,n=Math.min(20,Math.max(Math.ceil(goalWt/250),wt/250+1));
+  $('wtrLbl').textContent=`${L1(wt)} / ${L1(goalWt)} L`;
+  $('cups').innerHTML=Array.from({length:n},(_,i)=>`<button data-cup="${i}" class="${i<wt/250?'on':''}" aria-label="แก้วที่ ${i+1}"></button>`).join('');
+  if(document.activeElement!==$('wIn'))$('wIn').value=day.w?fmt1(day.w):'';
+  const ws=[];for(let i=0;i<7;i++){const d=parse(k);d.setDate(d.getDate()-i);const x=DAYS[ymd(d)];if(x&&x.w)ws.push(x.w)}
+  const yd=parse(k);yd.setDate(yd.getDate()-1);const yt=dayTot(ymd(yd));
+  $('wAvg').textContent=(ws.length?`เฉลี่ย 7 วัน ${fmt1(ws.reduce((a,b)=>a+b,0)/ws.length)} กก. (ชั่ง ${ws.length} วัน) ดูค่าเฉลี่ยรายสัปดาห์ ไม่ดูเลขวันเดียว`:'ชั่งตอนเช้าหลังเข้าห้องน้ำ ก่อนกินดื่ม')+(yt.na>2000?' · เมื่อวานกินเค็ม น้ำหนักขึ้นวันนี้เป็นเรื่องปกติ':'');
+  $('fCount').textContent=ms.length?`${ms.length} มื้อ`:'';
+  $('meals').innerHTML=ms.length?ms.map(mealHTML).join(''):`<div class="empty">ยังไม่ได้จดมื้อของวันนี้ กด + เพื่อจดได้เลย</div>`;
+  const moods=(byDay()[k]||[]).slice().sort((x,y)=>x.d<y.d?-1:1);
+  $('fMoods').innerHTML=moods.length?`<div class="day"><span><b>ความรู้สึกวันนี้</b></span><span>${moods.length} เรื่อง</span></div>`+moods.map(entHTML).join(''):'';
+}
+$('wIn').addEventListener('change',()=>{const v=$('wIn').value.trim(),n=num(v);if(v&&(!n||n<20||n>300)){toast('ใส่น้ำหนักเป็นตัวเลข เช่น 68.5');return}saveDay(fSel,{w:n});renderFood();if(n)toast('จดน้ำหนักแล้ว')});
+$('runDay').onclick=()=>{const on=!(DAYS[fSel]&&DAYS[fSel].run);saveDay(fSel,{run:on});renderFood();toast(on?'วันวิ่ง: เพิ่มคาร์บ 25 g และน้ำ 0.5 L':'ยกเลิกวันวิ่ง')};
+
+/* meal form */
+let mcur={id:null,k:'b',it:[],m:null,fx:[],p:[]},mDelArmed=false;
+$('mealKind').innerHTML=MK.map(x=>`<button class="chip" data-mk="${x[0]}">${x[1]}</button>`).join('');
+$('amoods').innerHTML=[-2,-1,0,1,2].map(m=>`<button class="mood" data-am="${m}">${face(m)}${ML[m+2]}</button>`).join('');
+$('afx').innerHTML=AFX.map(x=>`<button class="chip" data-fx="${esc(x)}">${x}</button>`).join('');
+$('mwhen').innerHTML=[['ตอนนี้',0],['เมื่อวาน',1]].map(q=>`<button class="chip" data-mback="${q[1]}">${q[0]}</button>`).join('');
+const kindFor=h=>h<10.5?'b':h<15.5?'l':'d';
+function mState(){return{id:mcur.id,k:mcur.k,it:mcur.it.map(i=>Object.assign({},i)),m:mcur.m,fx:mcur.fx.slice(),p:mcur.p.slice(),s:$('m-note').value,dt:$('m-date').value,tm:$('m-time').value}}
+function mEmpty(){return!mcur.it.length&&mcur.m===null&&!mcur.fx.length&&!mcur.p.length&&!$('m-note').value.trim()}
+function renderMeal(){
+  document.querySelectorAll('[data-mk]').forEach(b=>b.classList.toggle('on',b.dataset.mk===mcur.k));
+  document.querySelectorAll('[data-am]').forEach(b=>b.classList.toggle('on',+b.dataset.am===mcur.m));
+  document.querySelectorAll('[data-fx]').forEach(b=>b.classList.toggle('on',mcur.fx.includes(b.dataset.fx)));
+  $('fItems').innerHTML=mcur.it.map((i,n)=>`<div class="fit"><div><h3>${esc(i.n)}</h3><small>${esc(i.u||'ส่วน')} · ${fmt(i.k*i.q)} kcal · โปรตีน ${fmt1(i.p*i.q)} g</small></div>
+    <div class="qty"><button data-qd="${n}" aria-label="ลด">−</button><b>${qtxt(i.q)}</b><button data-qu="${n}" aria-label="เพิ่ม">+</button></div><button class="x" data-rmit="${n}" aria-label="เอาออก">×</button>${i.tg&&TIPS[i.tg]?`<div class="tip">${TIPS[i.tg]}</div>`:''}</div>`).join('');
+  const t=tot(mcur.it);
+  $('mTot').textContent=mcur.it.length?`รวม ${fmt(t.k)} kcal · โปรตีน ${fmt(t.p)} g · คาร์บ ${fmt(t.c)} g · ไขมัน ${fmt(t.f)} g`:'';
+  renderPhotos();
+}
+function recentFoods(){const c={},last={};for(const m of M)for(const i of m.it){c[i.n]=(c[i.n]||0)+1;if(!last[i.n]||m.d>last[i.n].d)last[i.n]={d:m.d,i}}
+  return Object.keys(c).sort((a,b)=>c[b]-c[a]).slice(0,10).map(n=>last[n].i)}
+let FR=[];
+function renderSearch(){
+  const q=$('fq').value.trim().toLowerCase();
+  if(!q){FR=recentFoods();$('fRes').innerHTML=FR.length?`<div class="recent">${FR.map((f,i)=>`<button class="chip" data-fadd="${i}">${esc(f.n)}</button>`).join('')}</div>`:'';return}
+  const rank=f=>{const n=f.n.toLowerCase();return n.startsWith(q)?0:n.includes(q)?1:(f.al||'').toLowerCase().includes(q)?2:9};
+  const seen=new Set();FR=[...MYF,...FD].map((f,i)=>[rank(f),i,f]).filter(x=>x[0]<9).sort((x,y)=>x[0]-y[0]||x[1]-y[1]).map(x=>x[2]).filter(f=>!seen.has(f.n)&&seen.add(f.n)).slice(0,8);
+  $('fRes').innerHTML=`<div class="fres">${FR.map((f,i)=>`<button data-fadd="${i}"><span>${esc(f.n)}</span><small>${esc(f.u||'ส่วน')} · ${fmt(f.k)} kcal</small></button>`).join('')}<button class="manual" data-fman="1">+ พิมพ์เอง "${esc($('fq').value.trim())}"</button></div>`;
+}
+function addItem(f){const it={n:f.n,u:f.u||'ส่วน',q:1};for(const x of NK)it[x]=+f[x]||0;it.tg=f.tg||'';mcur.it.push(it);$('fq').value='';$('fMan').hidden=true;renderSearch();renderMeal();saveDraftSoon();
+  if(f.tg&&TIPS[f.tg])toast('มีคำแนะนำจากคู่มือใต้รายการนี้')}
+function manualItem(){const n=$('mn').value.trim(),k=num($('mk').value),p=num($('mp').value)||0;
+  if(!n||k===null)return null;
+  const f={n,u:'ส่วน',k,p,c:0,f:0,na:0,sg:0,tg:'',my:1};MYF=[f,...MYF.filter(x=>x.n!==n)].slice(0,200);DB.setMeta('myfoods',MYF).catch(()=>{});return f}
+$('manAdd').onclick=()=>{const f=manualItem();if(!f){toast('ใส่ชื่อและแคลก่อนนะ');return}addItem(f);['mn','mk','mp'].forEach(i=>$(i).value='');toast('เพิ่มแล้ว แอปจำไว้ใช้ครั้งหน้า')};
+$('fq').addEventListener('input',renderSearch);
+$('m-note').addEventListener('input',saveDraftSoon);
+['m-date','m-time'].forEach(id=>$(id).addEventListener('input',()=>{document.querySelectorAll('[data-mback]').forEach(c=>c.classList.remove('on'));saveDraftSoon()}));
+function mBack(n){const d=new Date();d.setDate(d.getDate()-n);$('m-date').value=ymd(d);if(n===0)$('m-time').value=hm(new Date());document.querySelectorAll('[data-mback]').forEach(c=>c.classList.toggle('on',+c.dataset.mback===n))}
+function fillMeal(st,isEdit){mcur={id:st.id,k:st.k||'b',it:(st.it||[]).map(i=>Object.assign({},i)),m:st.m===undefined?null:st.m,fx:(st.fx||[]).slice(),p:(st.p||[]).slice()};
+  $('m-note').value=st.s||'';$('m-date').value=st.dt;$('m-time').value=st.tm;$('fq').value='';$('fMan').hidden=true;['mn','mk','mp'].forEach(i=>$(i).value='');
+  document.querySelectorAll('[data-mback]').forEach(c=>c.classList.remove('on'));
+  $('mealTitle').textContent=isEdit?'แก้มื้อนี้':'มื้อใหม่';$('mdel').hidden=!isEdit;armMDel(false)}
+function openMeal(m){
+  const id=m?m.id:null;
+  if(m){const[a,b]=m.d.split('T');fillMeal({id:m.id,k:m.k,it:m.it,m:m.m,fx:m.fx,p:m.p,s:m.s,dt:a,tm:b},true)}
+  else{const now=new Date(),back=fSel!==ymd(TODAY);fillMeal({id:null,k:kindFor(now.getHours()+now.getMinutes()/60),dt:back?fSel:ymd(now),tm:back?'12:00':hm(now)},false);if(!back)mBack(0)}
+  mOrig=JSON.stringify(mState());
+  if(mdraft&&mdraft.id===id)fillMeal(mdraft,!!id);
+  show('meal');renderMeal();renderSearch();
+}
+async function saveMeal(){
+  if(!$('fMan').hidden){const f=manualItem();if(f){mcur.it.push(Object.assign({q:1},f,{my:undefined}))}}
+  if(!mcur.it.length){toast('เพิ่มอาหารอย่างน้อย 1 อย่างนะ');return}
+  if(!$('m-date').value){toast('ใส่วันที่ก่อนนะ');return}
+  const d=`${$('m-date').value}T${$('m-time').value||'12:00'}`,now=Date.now();
+  const it=mcur.it.map(i=>{const o={n:i.n,u:i.u,q:i.q,tg:i.tg||''};for(const x of NK)o[x]=+i[x]||0;return o});
+  const data={d,k:mcur.k,it,m:mcur.m,fx:mcur.fx.slice(),p:mcur.p.slice(),s:$('m-note').value,u:now};
+  let m=mcur.id&&M.find(x=>x.id===mcur.id);
+  if(m)Object.assign(m,data);else{m=Object.assign({id:mcur.id||newId(),c:now},data);M.push(m)}
+  try{await DB.putIn('meals',[m])}catch(_){toast('บันทึกไม่สำเร็จ พื้นที่ในเครื่องอาจเต็ม');return}
+  const wasEdit=!!mcur.id;mdraft=null;DB.setMeta('mdraft',null).catch(()=>{});curScr='saved';
+  fSel=d.slice(0,10);renderAll();show('food');toast(wasEdit?'แก้แล้ว':`บันทึกแล้ว ${fmt(tot(it).k)} kcal`);
+}
+function armMDel(on){mDelArmed=on;const b=$('mdel');b.classList.toggle('sure',on);b.textContent=on?'แตะอีกครั้งเพื่อยืนยันลบ':'ลบมื้อนี้'}
+async function delMeal(){if(!mDelArmed){armMDel(true);return}
+  const id=mcur.id;M=M.filter(x=>x.id!==id);await DB.delIn('meals',id).catch(()=>{});
+  mdraft=null;DB.setMeta('mdraft',null).catch(()=>{});curScr='saved';renderAll();show('food');toast('ลบแล้ว')}
+
+/* goal screen */
+let gEdit={};
+$('gAct').innerHTML=ACT.map(a=>`<button class="chip" data-act="${a[1]}">${a[0]}</button>`).join('');
+function goalRows(g,full){return`<table class="gt">
+  <tr><td>พลังงาน</td><td>${fmt(g.k)} kcal</td></tr><tr><td>โปรตีน</td><td>${g.p} g</td></tr><tr><td>ไขมัน</td><td>${g.f} g</td></tr><tr><td>คาร์บ</td><td>${g.c} g</td></tr>
+  ${full?`<tr><td>ไฟเบอร์</td><td>${g.fib}–30 g</td></tr>`:''}<tr><td>น้ำตาลที่เติม</td><td>ไม่เกิน 24 g</td></tr><tr><td>โซเดียม</td><td>ไม่เกิน 2,000 mg</td></tr><tr><td>น้ำเปล่า</td><td>${L1(g.wt)}–${L1(g.wtHi)} L</td></tr></table>`}
+function readGoal(){return{sex:gEdit.sex||'m',act:gEdit.act||1.4,age:num($('gAge').value),h:num($('gH').value),w:num($('gW').value),t:num($('gT').value),k:num($('gK').value),p:num($('gP').value)}}
+function renderGoalForm(){
+  document.querySelectorAll('[data-sex]').forEach(b=>b.classList.toggle('on',b.dataset.sex===(gEdit.sex||'m')));
+  document.querySelectorAll('[data-act]').forEach(b=>b.classList.toggle('on',+b.dataset.act===(gEdit.act||1.4)));
+  const g=calcGoal(readGoal());
+  $('gOut').innerHTML=g?`<h2>เป้าต่อวัน</h2><p class="sub">ใช้พลังงานพื้นฐาน ${fmt(g.bmr)} · ทั้งวัน ${fmt(g.tdee)} kcal${g.lose?` · กินน้อยกว่า 450 kcal ลดได้ราว 0.4–0.5 กก./สัปดาห์ ถึงเป้าในราว ${Math.max(1,Math.round(g.weeks))} สัปดาห์`:''}</p>${goalRows(g,true)}${g.low?'<div class="tip">ไม่ควรกินต่ำกว่านี้ ร่างกายจะดึงกล้ามเนื้อมาใช้</div>':''}`:'<p class="sub">กรอก อายุ ส่วนสูง และน้ำหนัก เพื่อดูเป้า</p>';
+}
+function openGoal(){const g=GIN||{};gEdit={sex:g.sex||'m',act:g.act||1.4};
+  [['gAge','age'],['gH','h'],['gW','w'],['gT','t'],['gK','k'],['gP','p']].forEach(([id,k])=>$(id).value=g[k]||'');
+  renderGoalForm()}
+['gAge','gH','gW','gT','gK','gP'].forEach(id=>$(id).addEventListener('input',renderGoalForm));
+async function saveGoal(){const g=readGoal();if(!calcGoal(g)){toast('กรอก อายุ ส่วนสูง และน้ำหนักก่อนนะ');return}
+  GIN=Object.assign(g,{u:Date.now()});GOAL=calcGoal(GIN);await DB.setMeta('goal',GIN).catch(()=>{});
+  curScr='saved';renderAll();show('food');toast('ตั้งเป้าแล้ว')}
+function goalCard(){$('goalCard').innerHTML=GOAL?`<h2>เป้าหมายอาหาร</h2>${goalRows(GOAL)}<button class="btn light" data-go="goal">แก้เป้าหมาย</button>`:
+  `<h2>เป้าหมายอาหาร</h2><p class="sub">ยังไม่ได้ตั้งเป้า กรอกอายุ ส่วนสูง น้ำหนัก แล้วแอปคำนวณให้ตามคู่มือ</p><button class="btn light" data-go="goal">ตั้งเป้าหมาย</button>`}
+
+/* food summaries */
+function daysIn(a,b){const out=[],end=new Date(Math.min(+b,+new Date(TODAY.getFullYear(),TODAY.getMonth(),TODAY.getDate()+1)));for(let d=new Date(a);d<end;d.setDate(d.getDate()+1))out.push(ymd(d));return out}
+function avgW(a,b){const v=daysIn(a,b).map(k=>DAYS[k]&&DAYS[k].w).filter(Boolean);return v.length?v.reduce((x,y)=>x+y,0)/v.length:null}
+function weightAdvice(end){
+  if(!GOAL||!GOAL.lose)return'';
+  const wk=i=>{const b=new Date(end);b.setDate(b.getDate()-7*i);const a=new Date(b);a.setDate(a.getDate()-7);return avgW(a,b)};
+  const w0=wk(0),w1=wk(1),w2=wk(2);if(w0===null)return'';
+  if(GOAL.t&&w0<=GOAL.t)return`<div class="advice">น้ำหนักเฉลี่ยถึงเป้า ${fmt1(GOAL.t)} กก. แล้ว ลองปรับเป้าเป็นแบบรักษาน้ำหนัก</div>`;
+  let r,two=w2!==null;if(two)r=(w2-w0)/2;else if(w1!==null)r=w1-w0;else return'';
+  const s=r>=0?`ลดเฉลี่ย ${fmt1(r)} กก./สัปดาห์`:`เพิ่มเฉลี่ย ${fmt1(-r)} กก./สัปดาห์`;
+  const a=r<.2?'ลดแคล 100–150 kcal (ลดจากคาร์บหรือไขมัน ไม่ลดโปรตีน)':r<.3?'ใกล้ช่วงที่ดีแล้ว ทำต่อแล้วดูอีกสัปดาห์':r<=.6?'ดีแล้ว ทำต่อ':r<=.8?'ลดเร็วนิดหน่อย ดูอีกสัปดาห์':'ลดเร็วเกินไป เพิ่มแคล 100–150 kcal เพื่อไม่เสียกล้ามเนื้อ';
+  return`<div class="advice">${s}${two?' (2 สัปดาห์)':''}: ${a}${two?'':'<br><small class="sub">กฎในคู่มือให้ดูค่าเฉลี่ย 2 สัปดาห์ติดก่อนปรับ</small>'}</div>`;
+}
+function foodStats(a,b){
+  const ks=daysIn(a,b),logged=ks.filter(k=>mealsOn(k).length);
+  const T=logged.map(k=>({k,t:dayTot(k),g:tgt(k)}));
+  const av=x=>T.length?T.reduce((s,d)=>s+d.t[x],0)/T.length:0;
+  const good=T.filter(d=>goodDay(d.t,d.g)).map(d=>d.k),other=T.filter(d=>!goodDay(d.t,d.g)).map(d=>d.k);
+  const ms=M.filter(m=>{const d=parse(m.d);return d>=a&&d<b});
+  const fx={};ms.forEach(m=>(m.fx||[]).forEach(x=>fx[x]=(fx[x]||0)+1));
+  const am=(f)=>{const v=ms.filter(f).filter(m=>m.m!==null&&m.m!==undefined).map(m=>m.m);return v.length?v.reduce((x,y)=>x+y,0)/v.length:null};
+  const moodOf=keys=>{const e=E.filter(x=>keys.includes(x.d.slice(0,10)));return e.length?avg(e):null};
+  const wts=ks.map(k=>DAYS[k]&&DAYS[k].wt).filter(Boolean);
+  return{ks,logged,T,av,good,other,ms,fx,
+    kOver:T.filter(d=>d.g&&d.t.k>d.g.k+100).length,pOk:T.filter(d=>d.g&&d.t.p>=d.g.p*.9).length,
+    naOver:T.filter(d=>d.t.na>2000).length,sgOver:T.filter(d=>d.t.sg>24).length,
+    water:wts.length?wts.reduce((x,y)=>x+y,0)/wts.length:null,w:avgW(a,b),
+    moodGood:moodOf(good),moodOther:moodOf(other),
+    afterAvoid:am(m=>m.it.some(i=>i.tg)),afterOk:am(m=>!m.it.some(i=>i.tg))};
+}
+function kbars(vals,goal,lbls){const mx=Math.max(goal||0,...vals.map(v=>v||0))*1.1||1;
+  return`<div class="kbars">${goal?`<div class="goal" style="bottom:${goal/mx*100}%"></div>`:''}${vals.map(v=>v?`<i class="${goal&&v>goal+100?'over':''}" style="height:${v/mx*100}%"></i>`:'<i class="none"></i>').join('')}</div>${lbls?`<div class="klbl">${lbls.map(x=>`<span>${x}</span>`).join('')}</div>`:''}`}
+function foodCard(id,a,b,kind){
+  const S=foodStats(a,b),el=$(id),prevA=new Date(a),prevB=new Date(a);
+  if(kind==='w')prevA.setDate(prevA.getDate()-7);else if(kind==='m')prevA.setMonth(prevA.getMonth()-1);else prevA.setFullYear(prevA.getFullYear()-1);
+  if(!S.logged.length&&S.w===null){el.innerHTML=`<h2>การกิน</h2><p class="sub">ยังไม่มีบันทึกอาหารในช่วงนี้ จดได้ที่แท็บ อาหาร</p>`;return}
+  let vals;
+  if(kind==='y'){vals=TM.map((_,i)=>{const s=foodStats(new Date(a.getFullYear(),i,1),new Date(a.getFullYear(),i+1,1));return s.logged.length?s.av('k'):0})}
+  else{vals=[];for(let d=new Date(a);d<b;d.setDate(d.getDate()+1)){const k=ymd(d);vals.push(mealsOn(k).length?dayTot(k).k:0)}}
+  const pw=avgW(prevA,a),L=[];
+  if(S.logged.length){
+    L.push(['แคลเฉลี่ยต่อวัน',`${fmt(S.av('k'))} kcal`],['โปรตีนเฉลี่ย',`${fmt(S.av('p'))} g`]);
+    if(GOAL)L.push(['วันที่กินได้ตามเป้า',`${S.good.length} จาก ${S.logged.length} วัน`],['โปรตีนถึงเป้า',`${S.pOk} วัน`],['แคลเกินเป้า',`${S.kOver} วัน`]);
+    L.push(['โซเดียมเกิน 2,000 mg',`${S.naOver} วัน`],['น้ำตาลที่เติมเกิน 24 g',`${S.sgOver} วัน`]);
+  }
+  if(S.water)L.push(['น้ำเปล่าเฉลี่ย',`${L1(S.water)} L`]);
+  if(S.w!==null)L.push(['น้ำหนักเฉลี่ย',`${fmt1(S.w)} กก.${pw!==null?` (${S.w<=pw?'ลด':'เพิ่ม'} ${fmt1(Math.abs(S.w-pw))})`:''}`]);
+  const ins=[];
+  if(S.moodGood!==null&&S.moodOther!==null)ins.push(`วันที่กินตามเป้า ใจเฉลี่ย "${moodLbl(S.moodGood)}" · วันอื่น "${moodLbl(S.moodOther)}"`);
+  if(S.afterAvoid!==null&&S.afterOk!==null)ins.push(`หลังกินของที่คู่มือให้เลี่ยง รู้สึก "${moodLbl(S.afterAvoid)}" · มื้ออื่น "${moodLbl(S.afterOk)}"`);
+  const top=Object.entries(S.fx).sort((x,y)=>y[1]-x[1]).slice(0,4);
+  if(top.length)ins.push('หลังกินรู้สึกบ่อย: '+top.map(([x,n])=>`${x} ${n}`).join(' · '));
+  el.innerHTML=`<h2>การกิน</h2><div class="sub">${kind==='y'?'แคลเฉลี่ยต่อวัน รายเดือน':`แคลแต่ละวัน${GOAL?' เส้นประคือเป้า':''}`}</div>${kbars(vals,GOAL&&GOAL.k,kind==='w'?['จ','อ','พ','พฤ','ศ','ส','อา']:kind==='y'?TM.map(x=>x.replace(/\./g,'')):null)}
+    ${L.map(([x,y])=>`<div class="fl"><span>${x}</span><b>${y}</b></div>`).join('')}
+    ${ins.map(x=>`<div class="tip">${esc(x)}</div>`).join('')}${kind!=='y'?weightAdvice(b>new Date()?new Date(TODAY.getFullYear(),TODAY.getMonth(),TODAY.getDate()+1):b):''}`;
+}
+function foodText(a,b,kind){
+  const S=foodStats(a,b);if(!S.logged.length&&S.w===null)return'';
+  let t=`\n--- การกิน ---\n`;
+  if(GOAL)t+=`เป้าต่อวัน: ${fmt(GOAL.k)} kcal · โปรตีน ${GOAL.p} g · ไขมัน ${GOAL.f} g · คาร์บ ${GOAL.c} g · น้ำตาลที่เติมไม่เกิน 24 g · โซเดียมไม่เกิน 2,000 mg · น้ำ ${L1(GOAL.wt)} L${GOAL.t?` · น้ำหนักเป้าหมาย ${fmt1(GOAL.t)} กก.`:''}\n`;
+  if(S.logged.length)t+=`เฉลี่ยต่อวัน (จด ${S.logged.length} วัน): ${fmt(S.av('k'))} kcal · โปรตีน ${fmt(S.av('p'))} g · คาร์บ ${fmt(S.av('c'))} g · ไขมัน ${fmt(S.av('f'))} g · โซเดียม ${fmt(S.av('na'))} mg · น้ำตาลที่เติม ${fmt(S.av('sg'))} g\n`;
+  if(S.w!==null)t+=`น้ำหนักเฉลี่ย ${fmt1(S.w)} กก.\n`;
+  if(kind==='y'){for(let i=0;i<12;i++){const s=foodStats(new Date(a.getFullYear(),i,1),new Date(a.getFullYear(),i+1,1));if(s.logged.length||s.w!==null)t+=`${TMF[i]}: ${s.logged.length?`${fmt(s.av('k'))} kcal/วัน โปรตีน ${fmt(s.av('p'))} g (จด ${s.logged.length} วัน)`:'ไม่ได้จดอาหาร'}${s.w!==null?` · น้ำหนักเฉลี่ย ${fmt1(s.w)} กก.`:''}\n`}return t}
+  for(const k of S.ks){const ms=mealsOn(k),d=DAYS[k]||{};if(!ms.length&&!d.w&&!d.wt)continue;const dd=parse(k),x=dayTot(k);
+    t+=`\n[วัน${TDF[dd.getDay()]} ${thd(dd)}] ${fmt(x.k)} kcal · โปรตีน ${fmt(x.p)} g · คาร์บ ${fmt(x.c)} g · ไขมัน ${fmt(x.f)} g · โซเดียม ${fmt(x.na)} mg · น้ำตาล ${fmt(x.sg)} g${d.wt?` · น้ำ ${L1(d.wt)} L`:''}${d.w?` · น้ำหนักเช้า ${fmt1(d.w)} กก.`:''}${d.run?' · วันวิ่ง':''}\n`;
+    for(const m of ms){const af=[m.m!==null&&m.m!==undefined?ML[m.m+2]:'',...(m.fx||[])].filter(Boolean).join(', ');
+      t+=`- ${hm(parse(m.d))} ${MKL[m.k]||''}: ${m.it.map(i=>`${i.n}${i.q!==1?' ×'+qtxt(i.q):''}`).join(', ')} (${fmt(tot(m.it).k)} kcal)${af?` · หลังกิน: ${af}`:''}${m.s?` · ${m.s.replace(/\n/g,' ')}`:''}\n`}}
+  return t;
+}
+
+/* ---------- goals I want to achieve (all on this device) ---------- */
+/* ---------- food summary: week / month / year ---------- */
+let sOff=0,sKind='w',sRange=null;
+const weekStart=o=>{const d=new Date(TODAY.getFullYear(),TODAY.getMonth(),TODAY.getDate());d.setDate(d.getDate()-((d.getDay()+6)%7)+o*7);return d};
+function renderSum(){TODAY=new Date();let a,b,lbl;
+  if(sKind==='w'){a=weekStart(sOff);b=new Date(a);b.setDate(b.getDate()+7);const e=new Date(b);e.setDate(e.getDate()-1);lbl=`${a.getDate()} ${TM[a.getMonth()]} – ${e.getDate()} ${TM[e.getMonth()]} ${e.getFullYear()+543}`}
+  else if(sKind==='m'){a=new Date(TODAY.getFullYear(),TODAY.getMonth()+sOff,1);b=new Date(a.getFullYear(),a.getMonth()+1,1);lbl=`${TMF[a.getMonth()]} ${a.getFullYear()+543}`}
+  else{a=new Date(TODAY.getFullYear()+sOff,0,1);b=new Date(a.getFullYear()+1,0,1);lbl=`ปี ${a.getFullYear()+543}`}
+  sRange=[a,b,lbl];$('sLbl').textContent=lbl;document.querySelectorAll('[data-sk]').forEach(x=>x.classList.toggle('on',x.dataset.sk===sKind));
+  foodCard('sFood',a,b,sKind);$('sOut').hidden=true}
+async function copySum(){const [a,b,lbl]=sRange,ft=foodText(a,b,sKind);
+  const t=`บันทึกการกิน ${lbl}\nช่วยสรุปว่าการกินเป็นอย่างไรเทียบกับเป้า น้ำหนักเป็นอย่างไร และมีอะไรที่ควรปรับ\n`+(ft||'\n(ยังไม่มีบันทึกอาหารในช่วงนี้)\n'),o=$('sOut');o.textContent=t;o.hidden=false;
+  toast(await copyText(t)?'คัดลอกแล้ว ไปวางในแอป AI ได้เลย':'คัดลอกไม่ได้ กดค้างที่ข้อความด้านล่างเพื่อคัดลอกเอง')}
+
 /* ---------- theme: light / dark / follow the phone ---------- */
 const TH={light:{c:'#fffdfa',i:'ใช้หน้าจอสว่างตลอด'},dark:{c:'#26202c',i:'ใช้หน้าจอมืดตลอด สบายตาตอนกลางคืน'},auto:{i:'สว่างหรือมืดตามที่ตั้งไว้ในมือถือ'}};
 let theme=TH[lsGet('theme')]?lsGet('theme'):'auto';
@@ -169,10 +476,15 @@ $('thmSeg').addEventListener('click',e=>{const b=e.target.closest('[data-th]');i
 applyTheme();
 
 /* ---------- backup / import ---------- */
-const pending=()=>L.filter(r=>!lsGet('lastBackup')||(r.u||0)>+new Date(lsGet('lastBackup')));
+const pending=()=>[...L,...M].filter(r=>!lsGet('lastBackup')||(r.u||0)>+new Date(lsGet('lastBackup')));
+const SZ={s:{max:800,q:.6}},bkSz='s';
+function smallPhoto(d){const o=SZ[bkSz];if(!o.max)return Promise.resolve(d);return new Promise(res=>{const im=new Image();
+  im.onload=()=>{const k=Math.min(1,o.max/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);const n=c.toDataURL('image/jpeg',o.q);res(n.length<d.length?n:d)};
+  im.onerror=()=>res(d);im.src=d})}
+async function smallList(list){const out=[];for(const e of list){const c=Object.assign({},e);c.p=[];for(const d of e.p||[])c.p.push(await smallPhoto(d));out.push(c)}return out}
 function bkInfo(){const last=lsGet('lastBackup'),pn=pending().length,days=last?Math.floor((Date.now()-new Date(last))/864e5):null;
-  $('bkInfo').textContent=`${L.length} ผลตรวจ · สำรองล่าสุด: ${last?thd(new Date(last))+(days>0?` (${days} วันก่อน)`:' (วันนี้)'):'ยังไม่เคยสำรอง'}${pn?` · มีผลตรวจใหม่ ${pn} ครั้งที่ยังไม่ได้สำรอง`:''}`;
-  $('bkCard').classList.toggle('warn',pn>0);$('verLbl').textContent=`สมุดสุขภาพ เวอร์ชัน ${VER}`}
+  $('bkInfo').textContent=`${L.length} ผลตรวจ · ${M.length} มื้อ · สำรองล่าสุด: ${last?thd(new Date(last))+(days>0?` (${days} วันก่อน)`:' (วันนี้)'):'ยังไม่เคยสำรอง'}${pn?` · มีเรื่องใหม่ ${pn} เรื่องที่ยังไม่ได้สำรอง`:''}`;
+  $('bkCard').classList.toggle('warn',pn>0);$('verLbl').textContent=`สมุดสุขภาพ เวอร์ชัน ${VER}`;goalCard()}
 async function saveFile(blob,name,type){
   const file=new File([blob],name,{type});
   if(navigator.canShare&&navigator.canShare({files:[file]})){
@@ -183,59 +495,100 @@ async function saveFile(blob,name,type){
 }
 const stamp=()=>{const d=new Date();return`${ymd(d)}-${pad(d.getHours())}${pad(d.getMinutes())}`};
 async function exportJson(){
-  if(!L.length){toast('ยังไม่มีผลตรวจให้สำรอง');return}
-  const blob=new Blob([JSON.stringify({app:'sukkhaphap',version:VER,exported:new Date().toISOString(),labs:L,labdef:LDEF})],{type:'application/json'});
-  if(await saveFile(blob,`sukkhaphap-${stamp()}.json`,'application/json')){lsSet('lastBackup',new Date().toISOString());bkInfo();toast(`สำรองแล้ว ${L.length} ครั้ง`)}
+  if(!L.length&&!M.length&&!Object.keys(DAYS).length&&!GIN){toast('ยังไม่มีข้อมูลให้สำรอง');return}
+  toast('กำลังเตรียมไฟล์…');
+  const blob=new Blob([JSON.stringify({app:'sukkhaphap',version:VER,exported:new Date().toISOString(),labs:L,labdef:LDEF,meals:await smallList(M),days:Object.values(DAYS),goal:GIN,myfoods:MYF})],{type:'application/json'});
+  if(await saveFile(blob,`sukkhaphap-${stamp()}.json`,'application/json')){lsSet('lastBackup',new Date().toISOString());lsSet('daysDirty','');bkInfo();toast(`สำรองแล้ว · ไฟล์ ${Math.max(1,Math.round(blob.size/1024))} KB`)}
 }
+const validMeal=m=>m&&typeof m.id==='string'&&typeof m.d==='string'&&/^\d{4}-\d{2}-\d{2}/.test(m.d)&&Array.isArray(m.it);
+function cleanMeal(m){const fx=Array.isArray(m.fx)?m.fx.filter(x=>typeof x==='string'):[];
+  const it=m.it.filter(i=>i&&typeof i.n==='string').map(i=>{const o={n:i.n,u:String(i.u||'ส่วน'),q:+i.q>0?+i.q:1,tg:TIPS[i.tg]?i.tg:''};for(const x of NK)o[x]=+i[x]||0;return o});
+  return{id:m.id,d:m.d,k:MKL[m.k]?m.k:'s',it,m:Number.isInteger(m.m)&&m.m>=-2&&m.m<=2?m.m:null,fx,s:String(m.s||''),p:Array.isArray(m.p)?m.p.filter(p=>typeof p==='string'&&p.startsWith('data:image/')):[],c:m.c||0,u:m.u||0}}
 const validLab=r=>r&&typeof r.id==='string'&&typeof r.d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(r.d)&&r.v&&typeof r.v==='object'&&!Array.isArray(r.v);
 const cleanLab=r=>{const v={};for(const k in r.v){const n=+r.v[k];if(k.length<40&&isFinite(n)&&n>=0)v[k]=n}return{id:r.id,d:r.d,w:String(r.w||''),v,s:String(r.s||''),c:+r.c||0,u:+r.u||0}};
 /* reads this app's .json and สมุดใจ backups (.zip or .json, keys labs + labdef) */
 async function importFile(file){
   toast('กำลังนำเข้า…');let data;
   try{
-    if(/\.zip$/i.test(file.name)||file.type.includes('zip')){const zip=await JSZip.loadAsync(file),j=zip.file('data.json');if(!j)throw 0;data=JSON.parse(await j.async('string'))}
+    if(/\.zip$/i.test(file.name)||file.type.includes('zip')){const zip=await JSZip.loadAsync(file),j=zip.file('data.json');if(!j)throw 0;data=JSON.parse(await j.async('string'));
+for(const e of [...(data.entries||[]),...(Array.isArray(data.meals)?data.meals:[])])e.p=await Promise.all((e.p||[]).map(async p=>{if(String(p).startsWith('data:'))return p;const f=zip.file(p);return f?'data:image/jpeg;base64,'+await f.async('base64'):null})).then(a=>a.filter(Boolean));}
     else data=JSON.parse(await file.text());
   }catch(_){toast('ไฟล์นี้เปิดไม่ได้ ใช้ไฟล์สำรองจากสมุดสุขภาพหรือสมุดใจนะ');return}
   const inc=(data&&Array.isArray(data.labs)?data.labs:[]).filter(validLab);
   const ld=data&&data.labdef;
-  if(!inc.length){toast(data&&data.app==='samudjai'?'ไฟล์สำรองของสมุดใจไฟล์นี้ไม่มีผลตรวจ':'ไม่พบผลตรวจในไฟล์นี้');return}
+  const incM=(data&&Array.isArray(data.meals)?data.meals:[]).filter(validMeal),incD=(data&&Array.isArray(data.days)?data.days:[]).filter(d=>d&&/^\d{4}-\d{2}-\d{2}$/.test(d.k));
+  if(!inc.length&&!incM.length&&!incD.length&&!(data&&data.goal)){toast('ไม่พบผลตรวจหรือข้อมูลอาหารในไฟล์นี้');return}
   const lm=new Map(L.map(r=>[r.id,r])),put=[];let added=0,updated=0;
   for(const r of inc){const x=cleanLab(r),old=lm.get(x.id);if(!old){lm.set(x.id,x);put.push(x);added++}else if(x.u>(old.u||0)){lm.set(x.id,x);put.push(x);updated++}}
   if(ld&&typeof ld==='object'){const ks=new Set((LDEF.cu||[]).map(c=>c.k));LDEF.cu=[...(LDEF.cu||[]),...(Array.isArray(ld.cu)?ld.cu:[]).filter(c=>c&&typeof c.k==='string'&&typeof c.n==='string'&&!ks.has(c.k)).map(c=>({k:c.k,n:c.n,u:String(c.u||'')}))];
     if(ld.th&&typeof ld.th==='object'&&(+ld.u||0)>(LDEF.u||0)){const th={};for(const k in ld.th){const o=ld.th[k];if(o&&typeof o==='object')th[k]={hi:o.hi==null||!isFinite(+o.hi)?null:+o.hi,lo:o.lo==null||!isFinite(+o.lo)?null:+o.lo}}LDEF.th=Object.assign({},LDEF.th,th);LDEF.u=+ld.u}
     DB.setMeta('labdef',LDEF).catch(()=>{})}
-  try{await DB.putIn('labs',put)}catch(_){toast('นำเข้าไม่สำเร็จ พื้นที่ในเครื่องอาจเต็ม');return}
-  L=[...lm.values()];renderAll();bkInfo();
-  toast(added||updated?`นำเข้าแล้ว เพิ่มใหม่ ${added} ครั้ง${updated?` อัปเดต ${updated} ครั้ง`:''}`:'ทุกผลตรวจในไฟล์มีอยู่แล้ว ไม่มีอะไรซ้ำ');
+  const mm=new Map(M.map(m=>[m.id,m])),putM=[];
+  for(const m of incM){const x=cleanMeal(m),old=mm.get(x.id);if(!old){mm.set(x.id,x);putM.push(x);added++}else if(x.u>(old.u||0)){mm.set(x.id,x);putM.push(x);updated++}}
+  const putD=[];for(const d of incD){const old=DAYS[d.k];if(!old||(d.u||0)>(old.u||0)){const x={k:d.k,w:num(d.w),wt:Math.max(0,+d.wt||0),run:!!d.run,u:d.u||0};DAYS[d.k]=x;putD.push(x)}}
+  if(data.goal&&calcGoal(data.goal)&&(!GIN||(data.goal.u||0)>(GIN.u||0))){const g=data.goal;GIN={sex:g.sex==='f'?'f':'m',act:+g.act||1.4,age:num(g.age),h:num(g.h),w:num(g.w),t:num(g.t),k:num(g.k),p:num(g.p),u:g.u||0};GOAL=calcGoal(GIN);DB.setMeta('goal',GIN).catch(()=>{})}
+  if(Array.isArray(data.myfoods)){const names=new Set(MYF.map(f=>f.n));for(const f of data.myfoods)if(f&&typeof f.n==='string'&&!names.has(f.n)&&isFinite(+f.k)){MYF.push({n:f.n,u:'ส่วน',k:+f.k,p:+f.p||0,c:0,f:0,na:0,sg:0,tg:'',my:1});names.add(f.n)}DB.setMeta('myfoods',MYF).catch(()=>{})}
+  try{await DB.putIn('labs',put);await DB.putIn('meals',putM);await DB.putIn('days',putD)}catch(_){toast('นำเข้าไม่สำเร็จ พื้นที่ในเครื่องอาจเต็ม');return}
+  L=[...lm.values()];M=[...mm.values()];renderAll();bkInfo();
+  if(!added&&!updated&&putD.length){toast(`นำเข้าแล้ว ข้อมูลน้ำและน้ำหนัก ${putD.length} วัน`);return}
+  toast(added||updated?`นำเข้าแล้ว เพิ่มใหม่ ${added} เรื่อง${updated?` อัปเดต ${updated} เรื่อง`:''}`:'ทุกเรื่องในไฟล์มีอยู่แล้ว ไม่มีอะไรซ้ำ');
 }
 $('bkJson').onclick=()=>exportJson().catch(()=>toast('สำรองไม่สำเร็จ ลองอีกครั้ง'));
 $('imBtn').onclick=()=>$('imFile').click();
 $('imFile').addEventListener('change',ev=>{const f=ev.target.files[0];ev.target.value='';if(f)importFile(f)});
 
 /* ---------- navigation ---------- */
-const SCR=['labs','labi','lab','more'];
-const NAVOF={labi:'labs',lab:'labs'};
+const SCR=['labs','labi','lab','food','meal','goal','sum','more'];
+const NAVOF={labi:'labs',lab:'labs',meal:'food',goal:'more'};
 function show(v){
+  if(curScr==='meal'&&v!=='meal'){flushDraft();if(mdraft)toast('เก็บที่จดไว้ให้แล้ว กด + ในหน้าอาหารเพื่อจดต่อ')}
+  if(v==='goal'&&curScr!=='goal')openGoal();
   if(curScr==='lab'&&v!=='lab'){flushDraft();if(ldraft)toast('เก็บที่จดไว้ให้แล้ว แตะผลตรวจเดิมหรือกด + เพื่อจดต่อ')}
   curScr=v;
-  const sv=v==='lab',fab=$('fab');fab.textContent=sv?'บันทึก':'+';fab.classList.toggle('fsave',sv);fab.setAttribute('aria-label',sv?'บันทึก':'จดผลตรวจใหม่');
+  const sv=v==='lab'||v==='meal'||v==='goal',fab=$('fab');fab.textContent=sv?'บันทึก':'+';fab.classList.toggle('fsave',sv);fab.setAttribute('aria-label',sv?'บันทึก':v==='food'||v==='sum'?'จดมื้อใหม่':'จดผลตรวจใหม่');
   SCR.forEach(s=>$('s-'+s).hidden=s!==v);
   document.querySelectorAll('.nav [data-go]').forEach(b=>b.classList.toggle('on',b.dataset.go===(NAVOF[v]||v)));
   if(v==='labs')renderLabs();
   if(v==='labi')renderLabItem();
   if(v==='more')bkInfo();
+  if(v==='food')renderFood();
+  if(v==='sum')renderSum();
   $('s-'+v).scrollTop=0;
 }
 document.addEventListener('click',ev=>{
   const T=ev.target;
-  if(T.closest('#fab')){curScr==='lab'?saveLab():openLab(null);return}
+  if(T.closest('#fab')){curScr==='lab'?saveLab():curScr==='meal'?saveMeal():curScr==='goal'?saveGoal():curScr==='food'||curScr==='sum'?openMeal(null):openLab(null);return}
   const g=T.closest('[data-go]');if(g){show(g.dataset.go);return}
   if(T.closest('#lCopy')){copyLabs();return}
   if(labClick(T))return;
+  if(T.closest('#sCopy')){copySum();return}
+  const sk=T.closest('[data-sk]');if(sk){sKind=sk.dataset.sk;sOff=0;renderSum();return}
+  const so=T.closest('[data-so]');if(so){sOff+=+so.dataset.so;renderSum();return}
+  const pi=T.closest('[data-ph]');if(pi){const lb=document.createElement('div');lb.className='lb';lb.innerHTML=`<img src="${esc(pi.src)}" alt="">`;lb.onclick=()=>lb.remove();$('app').appendChild(lb);return}
+  const cp=T.closest('[data-crop]');if(cp){const i=+cp.dataset.crop,arr=phArr();cropImage(arr[i]).then(d=>{if(d){arr[i]=d;renderPhotos();saveDraftSoon()}});return}
+  const rp=T.closest('[data-rmph]');if(rp){phArr().splice(+rp.dataset.rmph,1);renderPhotos();saveDraftSoon();return}
+  if(T.closest('#addph')){$('f-file').click();return}
+  if(T.closest('#mdel')){delMeal();return}
+  const ml=T.closest('[data-meal]');if(ml){const m=M.find(x=>x.id===ml.dataset.meal);if(m)openMeal(m);return}
+  const fl=T.closest('[data-fday]');if(fl){fSel=fl.dataset.fday;show('food');return}
+  const fd=T.closest('[data-fd]');if(fd){const d=parse(fSel);d.setDate(d.getDate()+(+fd.dataset.fd));fSel=ymd(d);renderFood();$('s-food').scrollTop=0;return}
+  const cu=T.closest('[data-cup]');if(cu){const i=+cu.dataset.cup,have=((DAYS[fSel]||{}).wt||0)/250;saveDay(fSel,{wt:(i+1===have?i:i+1)*250});renderFood();return}
+  const fa=T.closest('[data-fadd]');if(fa){const f=FR[+fa.dataset.fadd];if(f)addItem(f);return}
+  if(T.closest('[data-fman]')){$('fMan').hidden=false;$('mn').value=$('fq').value.trim();$('fq').value='';renderSearch();$('mk').focus();return}
+  const qu=T.closest('[data-qu]');if(qu){const i=mcur.it[+qu.dataset.qu];i.q=Math.min(10,i.q+.5);renderMeal();saveDraftSoon();return}
+  const qd=T.closest('[data-qd]');if(qd){const i=mcur.it[+qd.dataset.qd];i.q=Math.max(.5,i.q-.5);renderMeal();saveDraftSoon();return}
+  const ri=T.closest('[data-rmit]');if(ri){mcur.it.splice(+ri.dataset.rmit,1);renderMeal();saveDraftSoon();return}
+  const mk=T.closest('[data-mk]');if(mk){mcur.k=mk.dataset.mk;renderMeal();saveDraftSoon();return}
+  const am=T.closest('[data-am]');if(am){const v=+am.dataset.am;mcur.m=mcur.m===v?null:v;renderMeal();saveDraftSoon();return}
+  const fx=T.closest('[data-fx]');if(fx){const v=fx.dataset.fx,i=mcur.fx.indexOf(v);i<0?mcur.fx.push(v):mcur.fx.splice(i,1);renderMeal();saveDraftSoon();return}
+  const mb=T.closest('[data-mback]');if(mb){mBack(+mb.dataset.mback);saveDraftSoon();return}
+  const sx=T.closest('[data-sex]');if(sx){gEdit.sex=sx.dataset.sex;renderGoalForm();return}
+  const ac=T.closest('[data-act]');if(ac){gEdit.act=+ac.dataset.act;renderGoalForm();return}
 });
 let tt;function toast(m){const t=$('toast');t.textContent=m;t.classList.add('show');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('show'),2600)}
-function renderAll(){renderLabs();if(curScr==='labi')renderLabItem()}
-document.addEventListener('visibilitychange',()=>{if(document.hidden)flushDraft()});
+function renderAll(){TODAY=new Date();renderLabs();renderFood();if(curScr==='labi')renderLabItem();if(curScr==='sum')renderSum()}
+document.addEventListener('visibilitychange',()=>{if(document.hidden){flushDraft();return}
+  const was=ymd(TODAY);TODAY=new Date();if(ymd(TODAY)!==was){if(fSel===was)fSel=ymd(TODAY);renderAll()}});
 
 /* ---------- app lock: no pinch/double-tap zoom, no long-press menu or selection ---------- */
 ['gesturestart','gesturechange','gestureend'].forEach(t=>document.addEventListener(t,e=>e.preventDefault(),{passive:false}));
@@ -273,7 +626,9 @@ if('serviceWorker' in navigator&&location.protocol!=='file:'){
 
 /* ---------- start ---------- */
 (async()=>{
-  try{await DB.open();L=(await DB.allOf('labs'))||[];LDEF=Object.assign({cu:[],th:{}},(await DB.getMeta('labdef'))||{});ldraft=(await DB.getMeta('ldraft'))||null}
+  try{await DB.open();L=(await DB.allOf('labs'))||[];LDEF=Object.assign({cu:[],th:{}},(await DB.getMeta('labdef'))||{});ldraft=(await DB.getMeta('ldraft'))||null;
+    M=(await DB.allOf('meals'))||[];for(const d of (await DB.allOf('days'))||[])DAYS[d.k]=d;
+    GIN=(await DB.getMeta('goal'))||null;GOAL=calcGoal(GIN);MYF=(await DB.getMeta('myfoods'))||[];mdraft=(await DB.getMeta('mdraft'))||null}
   catch(_){toast('เปิดที่เก็บข้อมูลไม่ได้ ถ้าใช้โหมดส่วนตัวอยู่ ให้ปิดก่อน')}
   renderAll();
 })();

@@ -1,7 +1,7 @@
 /* สมุดสุขภาพ service worker: works offline, never serves an old version after an update */
-const VERSION='1.0.0';
+const VERSION='1.1.0';
 const CACHE='hj-'+VERSION;
-const ASSETS=['./','index.html','style.css','app.js','jszip.min.js','manifest.webmanifest','icons/icon-192.png','icons/icon-512.png','icons/apple-touch-icon.png'];
+const ASSETS=['./','index.html','style.css','app.js','food-data.js','jszip.min.js','manifest.webmanifest','icons/icon-192.png','icons/icon-512.png','icons/apple-touch-icon.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS.map(u=>new Request(u,{cache:'reload'})))))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k.startsWith('hj-')&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
 self.addEventListener('message',e=>{if(e.data==='skip')self.skipWaiting()});
