@@ -116,7 +116,7 @@ pre.out{white-space:pre-wrap;font:13px/1.5 Sarabun,sans-serif;background:var(--b
 .warn{background:color-mix(in srgb,var(--m1) 25%,var(--card))}
 
 /* nav */
-.nav{position:absolute;left:0;right:0;bottom:0;height:calc(84px + env(safe-area-inset-bottom,0px));background:var(--paper);border-top:1px solid var(--line);display:grid;grid-template-columns:1fr 1fr 96px 1fr 1fr;align-items:center;padding-bottom:calc(14px + env(safe-area-inset-bottom,0px));z-index:3}
+.nav{position:absolute;left:0;right:0;bottom:0;height:calc(84px + env(safe-area-inset-bottom,0px));background:var(--paper);border-top:1px solid var(--line);display:grid;grid-template-columns:1.5fr 1.5fr 84px 1fr 1fr 1fr;align-items:center;padding-bottom:calc(14px + env(safe-area-inset-bottom,0px));z-index:3}
 .nav button{background:none;border:0;color:var(--soft);font:500 13px Mitr,sans-serif;display:grid;justify-items:center;gap:2px;cursor:pointer;padding:6px 0}
 .nav button.on{color:var(--plum)}
 .nav svg{width:24px;height:24px}
@@ -272,3 +272,15 @@ textarea.short{min-height:80px}
 .lman{grid-template-columns:minmax(0,1fr) 92px auto;margin-top:0}
 .lchart{width:100%;height:auto;display:block;margin-top:6px}
 #lWho{margin-bottom:10px}
+/* medicines */
+.mlate{background:color-mix(in srgb,#d9603b 16%,var(--paper))}
+.dt0{font-family:Mitr,sans-serif;font-weight:500}
+.step small{font-size:13px;color:var(--soft)}
+.mweek{display:grid;grid-template-columns:minmax(0,1fr) 182px;gap:8px;align-items:center;padding:5px 0;font-size:14px}
+.mweek span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mweek div{display:grid;grid-template-columns:repeat(7,22px);gap:4px}
+.mweek i{width:22px;height:22px;border-radius:6px;border:1.5px solid var(--plum)}
+.mweek i.full{background:var(--plum)}
+.mweek i.half{background:linear-gradient(to top,var(--plum) 50%,transparent 50%)}
+.mweek i.na{border-color:var(--line)}
+.mweek.lbl small{font:11px Mitr,sans-serif;color:var(--soft);text-align:center}

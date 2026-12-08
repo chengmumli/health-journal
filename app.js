@@ -1,8 +1,8 @@
 /* สมุดสุขภาพ — health checkup log PWA. All data stays on this device (IndexedDB). */
 'use strict';
 {
-const VER='1.1.0';
-const NEWS={'1.1.0':'เมนูอาหาร: จดมื้ออาหาร นับแคลและโปรตีนจากตารางอาหารไทย จดน้ำและน้ำหนัก ตั้งเป้าหมายอาหาร และสรุปการกิน สัปดาห์/เดือน/ปี (นำเข้าข้อมูลอาหารจากไฟล์สำรองของสมุดใจได้)','1.0.0':'เวอร์ชันแรก: จดผลตรวจสุขภาพ เทียบครั้งก่อน กราฟแนวโน้ม เกณฑ์เตือน สำรองและนำเข้าไฟล์ (นำเข้าผลตรวจจากไฟล์สำรองของสมุดใจได้)'};
+const VER='1.2.0';
+const NEWS={'1.2.0':'เมนูยา: จดยาและเวลากิน ติ๊กกินแล้วทุกวัน ดูย้อนหลัง 7 วัน และเพิ่มเตือนกินยาลงปฏิทิน iPhone ได้ วันเริ่มยาขึ้นในกราฟผลตรวจด้วย','1.1.0':'เมนูอาหาร: จดมื้ออาหาร นับแคลและโปรตีนจากตารางอาหารไทย จดน้ำและน้ำหนัก ตั้งเป้าหมายอาหาร และสรุปการกิน สัปดาห์/เดือน/ปี (นำเข้าข้อมูลอาหารจากไฟล์สำรองของสมุดใจได้)','1.0.0':'เวอร์ชันแรก: จดผลตรวจสุขภาพ เทียบครั้งก่อน กราฟแนวโน้ม เกณฑ์เตือน สำรองและนำเข้าไฟล์ (นำเข้าผลตรวจจากไฟล์สำรองของสมุดใจได้)'};
 const TM=['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
 const pad=n=>String(n).padStart(2,'0');
 const ymd=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
@@ -18,6 +18,7 @@ const num=v=>{const n=parseFloat(String(v).replace(',','.'));return isFinite(n)&
 const ML=['เศร้ามาก','เศร้า','เฉยๆ','ดี','สุขมาก'];
 const col=m=>`var(--m${m})`;
 const TMF=['มกราคม','กุมภาพันธ์','มีนาคม','เมษายน','พฤษภาคม','มิถุนายน','กรกฎาคม','สิงหาคม','กันยายน','ตุลาคม','พฤศจิกายน','ธันวาคม'];
+const TD=['อา.','จ.','อ.','พ.','พฤ.','ศ.','ส.'];
 const TDF=['อาทิตย์','จันทร์','อังคาร','พุธ','พฤหัสบดี','ศุกร์','เสาร์'];
 const hm=d=>`${pad(d.getHours())}:${pad(d.getMinutes())}`;
 const face=m=>`<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="${col(m)}"/><circle cx="8.5" cy="10" r="1.3" fill="#2f2236"/><circle cx="15.5" cy="10" r="1.3" fill="#2f2236"/><path d="M7.5 15.5Q12 ${15.5+m*1.8} 16.5 15.5" stroke="#2f2236" stroke-width="1.5" fill="none" stroke-linecap="round"/></svg>`;
@@ -31,8 +32,8 @@ const byDay=()=>({});
 /* ---------- storage (IndexedDB) ---------- */
 const DB={
   db:null,
-  open(){return new Promise((res,rej)=>{const r=indexedDB.open('sukkhaphap',2);r.onupgradeneeded=()=>{const db=r.result,has=n=>db.objectStoreNames.contains(n);
-    if(!has('labs'))db.createObjectStore('labs',{keyPath:'id'});if(!has('meta'))db.createObjectStore('meta');if(!has('meals'))db.createObjectStore('meals',{keyPath:'id'});if(!has('days'))db.createObjectStore('days',{keyPath:'k'})};r.onsuccess=()=>{this.db=r.result;res()};r.onerror=()=>rej(r.error)})},
+  open(){return new Promise((res,rej)=>{const r=indexedDB.open('sukkhaphap',3);r.onupgradeneeded=()=>{const db=r.result,has=n=>db.objectStoreNames.contains(n);
+    if(!has('labs'))db.createObjectStore('labs',{keyPath:'id'});if(!has('meta'))db.createObjectStore('meta');if(!has('meals'))db.createObjectStore('meals',{keyPath:'id'});if(!has('days'))db.createObjectStore('days',{keyPath:'k'});if(!has('meds'))db.createObjectStore('meds',{keyPath:'id'});if(!has('doses'))db.createObjectStore('doses',{keyPath:'k'})};r.onsuccess=()=>{this.db=r.result;res()};r.onerror=()=>rej(r.error)})},
   tx(store,mode,fn){return new Promise((res,rej)=>{const t=this.db.transaction(store,mode),s=t.objectStore(store);const out=fn(s);t.oncomplete=()=>res(out&&out.result);t.onerror=()=>rej(t.error)})},
   allOf(st){return this.tx(st,'readonly',s=>s.getAll())},
   putIn(st,a){return this.tx(st,'readwrite',s=>{a.forEach(e=>s.put(e))})},
@@ -73,10 +74,11 @@ function renderLabs(){
   const ws=fixWho(),rs=labWho===null?[]:labsOf(labWho),last=rs[rs.length-1];
   $('lSub').textContent=L.length?`ตรวจ ${rs.length} ครั้ง${last?` · ล่าสุด ${thd(parse(last.d))}`:''}`:'จดผลเลือดและค่าตรวจ เทียบกับครั้งก่อน';
   $('lWho').hidden=ws.length<2;$('lWho').innerHTML=ws.map(w=>`<button class="chip ${w===labWho?'on':''}" data-lwho="${esc(w)}">${esc(whoLbl(w))}</button>`).join('');
-  if(!rs.length){$('labs').innerHTML=`<div class="empty">ยังไม่มีผลตรวจ<br>กด + เพื่อจดผลตรวจครั้งแรก<br><small>เคยจดไว้ในสมุดใจ? ไปที่ อื่นๆ › นำเข้าไฟล์สำรอง</small></div>`;return}
+  const ml=medLink();
+  if(!rs.length){$('labs').innerHTML=ml+`<div class="empty">ยังไม่มีผลตรวจ<br>กด + เพื่อจดผลตรวจครั้งแรก<br><small>เคยจดไว้ในสมุดใจ? ไปที่ อื่นๆ › นำเข้าไฟล์สำรอง</small></div>`;return}
   const rows=labDefs().map(d=>{const has=rs.filter(r=>r.v[d.k]!=null);if(!has.length)return'';const r=has[has.length-1],x=r.v[d.k],p=has.length>1?has[has.length-2].v[d.k]:null,f=flagOf(d.k,x);
     return`<div class="lr" data-li="${esc(d.k)}"><div><b>${esc(d.n)}</b>${d.h?` <small>${esc(d.h)}</small>`:''}<small class="ln">${thd(parse(r.d))}${p!=null?` · ครั้งก่อน ${fv(p)} · ${diffTxt(x,p)}`:''}${f?` · <em class="lf">${flagTxt(d.k,f)}</em>`:''}</small></div><span class="lv ${f?'lf':''}">${fv(x)} <small>${esc(d.u)}</small></span></div>`}).join('');
-  $('labs').innerHTML=`<div class="card"><h2>ค่าล่าสุด</h2><p class="sub">แตะรายการเพื่อดูแนวโน้มและตั้งเกณฑ์เตือน</p>${rows}</div><div class="day"><span><b>ครั้งที่ตรวจ</b></span><span>${rs.length} ครั้ง</span></div>`+rs.slice().reverse().map(labHTML).join('')+`<button class="copy" id="lCopy">คัดลอกผลตรวจ ไปให้ AI ช่วยดู</button><pre class="out" id="lOut" hidden></pre>`;
+  $('labs').innerHTML=ml+`<div class="card"><h2>ค่าล่าสุด</h2><p class="sub">แตะรายการเพื่อดูแนวโน้มและตั้งเกณฑ์เตือน</p>${rows}</div><div class="day"><span><b>ครั้งที่ตรวจ</b></span><span>${rs.length} ครั้ง</span></div>`+rs.slice().reverse().map(labHTML).join('')+`<button class="copy" id="lCopy">คัดลอกผลตรวจ ไปให้ AI ช่วยดู</button><pre class="out" id="lOut" hidden></pre>`;
 }
 function labHTML(r){const defs=labDefs().filter(d=>r.v[d.k]!=null),nf=defs.filter(d=>flagOf(d.k,r.v[d.k])).length;
   return`<div class="lab" data-lab="${esc(r.id)}"><div class="mh"><b>${thd(parse(r.d))}</b><span>${nf?`<em class="lf">นอกเกณฑ์ ${nf}</em>`:''}</span></div><p>${defs.map(d=>{const f=flagOf(d.k,r.v[d.k]);return`<span class="${f?'lf':''}">${esc(d.n)} ${fv(r.v[d.k])}</span>`}).join(' · ')}</p>${r.s?`<p class="sub" style="margin:4px 0 0;white-space:pre-wrap">${esc(r.s)}</p>`:''}</div>`}
@@ -93,6 +95,8 @@ function labChart(rs,k,t){const W=320,H=150,P=[28,14,22,12];const vs=rs.map(r=>r
   let mn=Math.min(...vs,...lines),mx=Math.max(...vs,...lines);if(mn===mx){mn-=1;mx+=1}const pd=(mx-mn)*.15;mn-=pd;mx+=pd;
   const X=i=>rs.length<2?(P[0]+W-P[1])/2:P[0]+i*(W-P[0]-P[1])/(rs.length-1),Y=v=>P[3]+(mx-v)/(mx-mn)*(H-P[2]-P[3]);
   let s=lines.map(v=>`<line x1="${P[0]}" x2="${W-P[1]}" y1="${Y(v)}" y2="${Y(v)}" stroke="#d9603b" stroke-dasharray="4 4" stroke-width="1.2" opacity=".7"/><text x="2" y="${Y(v)+4}" font-size="10" fill="#d9603b">${fv(v)}</text>`).join('');
+  for(const m of MD){if(!m.st||rs.length<2)continue;const i=rs.findIndex(r=>r.d>=m.st);if(i<1)continue;const x=(X(i-1)+X(i))/2;
+    s+=`<line x1="${x}" x2="${x}" y1="${P[3]}" y2="${H-P[2]}" stroke="var(--soft)" stroke-dasharray="2 3" stroke-width="1"/><text x="${x+3}" y="${P[3]+8}" font-size="9" fill="var(--soft)">เริ่ม ${esc(m.n.slice(0,14))}</text>`}
   if(rs.length>1)s+=`<polyline fill="none" stroke="var(--plum)" stroke-width="2" points="${vs.map((v,i)=>`${X(i)},${Y(v)}`).join(' ')}"/>`;
   s+=vs.map((v,i)=>{const f=flagOf(k,v);return`<circle cx="${X(i)}" cy="${Y(v)}" r="4" fill="${f?'#d9603b':'var(--plum)'}"/>${rs.length<=8||i===rs.length-1||i===0?`<text x="${X(i)}" y="${Y(v)-8}" font-size="11" text-anchor="middle" fill="var(--ink)">${fv(v)}</text>`:''}`}).join('');
   const dl=i=>{const d=parse(rs[i].d);return`${d.getDate()} ${TM[d.getMonth()]} ${String(d.getFullYear()+543).slice(2)}`};
@@ -463,6 +467,74 @@ async function copySum(){const [a,b,lbl]=sRange,ft=foodText(a,b,sKind);
   const t=`บันทึกการกิน ${lbl}\nช่วยสรุปว่าการกินเป็นอย่างไรเทียบกับเป้า น้ำหนักเป็นอย่างไร และมีอะไรที่ควรปรับ\n`+(ft||'\n(ยังไม่มีบันทึกอาหารในช่วงนี้)\n'),o=$('sOut');o.textContent=t;o.hidden=false;
   toast(await copyText(t)?'คัดลอกแล้ว ไปวางในแอป AI ได้เลย':'คัดลอกไม่ได้ กดค้างที่ข้อความด้านล่างเพื่อคัดลอกเอง')}
 
+
+/* ---------- medicines: list, daily ticks, calendar reminders (.ics) ---------- */
+let MD=[],DOSE={},mdcur={id:null,t:[],wh:'',stop:''},mdDelArmed=false,mdOrig='';
+const WH=['ก่อนอาหาร','หลังอาหาร','พร้อมอาหาร','ก่อนนอน'];
+const TQ=['07:00','08:00','12:00','18:00','20:00','21:00'];
+const medActive=(m,k)=>(!m.st||m.st<=k)&&(!m.stop||m.stop>k);
+const medsOn=k=>MD.filter(m=>medActive(m,k)).sort((a,b)=>(a.n<b.n?-1:1));
+const doseKey=(m,k,t)=>`${m.id}|${k}|${t}`;
+function dosesOn(k){const out=[];for(const m of medsOn(k))for(const t of (m.t||[]).slice().sort())out.push({m,t,k:doseKey(m,k,t),done:!!DOSE[doseKey(m,k,t)]});return out.sort((a,b)=>a.t<b.t?-1:a.t>b.t?1:0)}
+const nowHM=()=>hm(new Date());
+function medLink(){const k=ymd(new Date()),ds=dosesOn(k);if(!ds.length)return'';const late=ds.filter(d=>!d.done&&d.t<=nowHM()),next=ds.find(d=>!d.done&&d.t>nowHM());
+  return`<div class="flink alink ${late.length?'mlate':''}" data-go="meds"><span>${late.length?`ยังไม่ได้กินยา ${late.map(d=>`${d.t} ${esc(d.m.n)}`).join(', ')}`:next?`ยาถัดไป ${next.t} ${esc(next.m.n)}`:'กินยาวันนี้ครบแล้ว ✓'}</span><b>${ds.filter(d=>d.done).length}/${ds.length} ›</b></div>`}
+function doseRow(d){return`<div class="step ${d.done?'on':''}"><button class="tick" data-dose="${esc(d.k)}" aria-label="กินแล้ว"></button><span><b class="dt0">${d.t}</b> ${esc(d.m.n)}${d.m.dose?` <small>${esc(d.m.dose)}</small>`:''}${d.m.wh?` <small>· ${esc(d.m.wh)}</small>`:''}${!d.done&&d.t<=nowHM()&&d.k.split('|')[1]===ymd(new Date())?' <em class="lf">เลยเวลา</em>':''}</span><small class="sub">${d.done?hm(new Date(DOSE[d.k].at)):''}</small></div>`}
+function renderMeds(){const k=ymd(new Date()),ds=dosesOn(k),act=MD.filter(m=>!m.stop||m.stop>k),old=MD.filter(m=>m.stop&&m.stop<=k);
+  $('mdSub').textContent=MD.length?`ยาที่กินอยู่ ${act.length} ตัว`:'จดยาและเวลากิน แล้วเพิ่มเตือนลงปฏิทิน iPhone';
+  let h=ds.length?`<div class="card"><h2>วันนี้ ${ds.filter(d=>d.done).length}/${ds.length}</h2><p class="sub">แตะวงกลมเมื่อกินแล้ว</p>${ds.map(doseRow).join('')}</div>`:'';
+  if(act.length){const days=[];for(let i=6;i>=0;i--){const d=new Date();d.setDate(d.getDate()-i);days.push(ymd(d))}
+    h+=`<div class="card"><h2>7 วันที่ผ่านมา</h2><p class="sub">สีเต็ม = กินครบ · ครึ่ง = กินบางมื้อ · ว่าง = ไม่ได้ติ๊ก</p>${act.map(m=>`<div class="mweek"><span>${esc(m.n)}</span><div>${days.map(k2=>{const n=medActive(m,k2)?(m.t||[]).length:0,got=(m.t||[]).filter(t=>DOSE[doseKey(m,k2,t)]).length;return`<i class="${!n?'na':got>=n?'full':got?'half':''}" title="${k2}"></i>`}).join('')}</div></div>`).join('')}<div class="mweek lbl"><span></span><div>${days.map(k2=>`<small>${TD[parse(k2).getDay()]}</small>`).join('')}</div></div></div>`}
+  h+=`<div class="day"><span><b>รายการยา</b></span><span>${MD.length?MD.length+' ตัว':''}</span></div>`;
+  h+=act.length?act.map(medHTML).join(''):`<div class="empty">ยังไม่มียา<br>กด + เพื่อเพิ่มยาตัวแรก</div>`;
+  if(act.length)h+=`<button class="btn" id="mdCal">เพิ่มเตือนกินยาลงปฏิทิน iPhone</button><p class="sub">กดแล้วเลือก "เพิ่มทั้งหมด" ปฏิทินจะเตือนตรงเวลาทุกวัน แม้แอปนี้ปิดอยู่ ถ้าแก้เวลายา ให้ลบนัดเดิมในปฏิทินแล้วกดปุ่มนี้ใหม่</p>`;
+  if(old.length)h+=`<div class="day"><span><b>หยุดยาแล้ว</b></span><span>${old.length} ตัว</span></div>`+old.map(medHTML).join('');
+  $('meds').innerHTML=h}
+function medHTML(m){const k=ymd(new Date()),off=m.stop&&m.stop<=k;
+  return`<div class="lab" data-med="${esc(m.id)}"><div class="mh"><b>${esc(m.n)}${m.dose?` <small class="sub">${esc(m.dose)}</small>`:''}</b><span class="sub">${off?'หยุดแล้ว':(m.t||[]).join(' · ')}</span></div><p>${[m.wh,m.st?`เริ่ม ${thd(parse(m.st))}`:'',m.stop?`หยุด ${thd(parse(m.stop))}`:''].filter(Boolean).map(esc).join(' · ')}</p>${m.s?`<p class="sub" style="margin:2px 0 0;white-space:pre-wrap">${esc(m.s)}</p>`:''}</div>`}
+async function tickDose(key){if(DOSE[key]){delete DOSE[key];await DB.delIn('doses',key).catch(()=>{})}else{DOSE[key]={k:key,at:Date.now()};await DB.putIn('doses',[DOSE[key]]).catch(()=>toast('บันทึกไม่สำเร็จ'))}
+  lsSet('daysDirty','1');renderMeds();renderLabs()}
+/* form */
+function mdState(){return{id:mdcur.id,n:$('md-n').value,dose:$('md-dose').value,t:mdcur.t.slice(),wh:mdcur.wh,st:$('md-st').value,stop:mdcur.stop,s:$('md-s').value}}
+$('mdTQ').innerHTML=TQ.map(t=>`<button class="chip" data-mdt="${t}">${t}</button>`).join('');
+$('mdWh').innerHTML=WH.map(w=>`<button class="chip" data-mdw="${w}">${w}</button>`).join('');
+function renderMedForm(){document.querySelectorAll('[data-mdt]').forEach(b=>b.classList.toggle('on',mdcur.t.includes(b.dataset.mdt)));
+  $('mdTimes').innerHTML=mdcur.t.filter(t=>!TQ.includes(t)).sort().map(t=>`<button class="chip on" data-mdt="${t}">${t} ×</button>`).join('');
+  document.querySelectorAll('[data-mdw]').forEach(b=>b.classList.toggle('on',b.dataset.mdw===mdcur.wh));
+  const b=$('mdStop');b.classList.toggle('on',!!mdcur.stop);b.textContent=mdcur.stop?`หยุดยานี้แล้ว ${thd(parse(mdcur.stop))} · แตะเพื่อยกเลิก`:'แตะเมื่อหมอให้หยุดยานี้'}
+function fillMed(st,isEdit){mdcur={id:st.id,t:(st.t||[]).slice(),wh:st.wh||'',stop:st.stop||''};$('md-n').value=st.n||'';$('md-dose').value=st.dose||'';$('md-st').value=st.st||ymd(new Date());$('md-s').value=st.s||'';$('md-tc').value='';
+  $('medTitle').textContent=isEdit?'แก้ยา':'ยาใหม่';$('mddel').hidden=!isEdit;armMdDel(false)}
+function openMed(m){fillMed(m||{id:null},!!m);mdOrig=JSON.stringify(mdState());show('med');renderMedForm()}
+function addTime(){const v=$('md-tc').value;if(!/^\d{2}:\d{2}$/.test(v))return false;if(!mdcur.t.includes(v))mdcur.t.push(v);$('md-tc').value='';renderMedForm();return true}
+async function saveMed(){addTime();const n=$('md-n').value.trim();if(!n){toast('ใส่ชื่อยาก่อนนะ');return}
+  if(!mdcur.t.length){toast('เลือกเวลากินอย่างน้อย 1 เวลานะ');return}
+  const now=Date.now(),data={n,dose:$('md-dose').value.trim(),t:mdcur.t.slice().sort(),wh:mdcur.wh,st:$('md-st').value,stop:mdcur.stop,s:$('md-s').value,u:now};
+  let m=MD.find(x=>x.id===mdcur.id);const wasEdit=!!m,timesChanged=m&&JSON.stringify(m.t)!==JSON.stringify(data.t);
+  if(m)Object.assign(m,data);else{m=Object.assign({id:mdcur.id||newId(),c:now},data);MD.push(m)}
+  try{await DB.putIn('meds',[m])}catch(_){toast('บันทึกไม่สำเร็จ พื้นที่ในเครื่องอาจเต็ม');return}
+  curScr='saved';renderAll();show('meds');toast(!wasEdit?'เพิ่มยาแล้ว กดปุ่มเพิ่มเตือนลงปฏิทินด้านล่างได้เลย':timesChanged?'แก้แล้ว อย่าลืมแก้เวลาในปฏิทินด้วย':'แก้แล้ว')}
+function armMdDel(on){mdDelArmed=on;const b=$('mddel');b.classList.toggle('sure',on);b.textContent=on?'แตะอีกครั้งเพื่อยืนยันลบ':'ลบยานี้'}
+async function delMed(){if(!mdDelArmed){armMdDel(true);return}const id=mdcur.id;MD=MD.filter(x=>x.id!==id);await DB.delIn('meds',id).catch(()=>{});curScr='saved';renderAll();show('meds');toast('ลบแล้ว ถ้าเคยเพิ่มลงปฏิทิน ให้ลบนัดในปฏิทินด้วย')}
+/* calendar file: one daily repeating event per medicine time, alarm at the time; floating local time */
+function icsFor(list){const z=s=>String(s).replace(/[\;,]/g,c=>'\\'+c).replace(/\n/g,'\\n'),stamp=new Date().toISOString().replace(/[-:]/g,'').replace(/\.\d+/,'');
+  let t='BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//sukkhaphap//TH\r\nCALSCALE:GREGORIAN\r\n';
+  for(const m of list)for(const tm of m.t||[]){const day=(m.st&&m.st>ymd(new Date())?m.st:ymd(new Date())).replace(/-/g,''),hhmm=tm.replace(':','');
+    t+=`BEGIN:VEVENT\r\nUID:${m.id}-${hhmm}@sukkhaphap\r\nDTSTAMP:${stamp}\r\nDTSTART:${day}T${hhmm}00\r\nDURATION:PT10M\r\nRRULE:FREQ=DAILY${m.stop?`;UNTIL=${m.stop.replace(/-/g,'')}T000000`:''}\r\nSUMMARY:${z(`กินยา ${m.n}${m.dose?' '+m.dose:''}`)}\r\nDESCRIPTION:${z([m.wh,m.s].filter(Boolean).join(' · ')||'จากแอปสมุดสุขภาพ')}\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nDESCRIPTION:${z('กินยา '+m.n)}\r\nTRIGGER:PT0M\r\nEND:VALARM\r\nEND:VEVENT\r\n`}
+  return t+'END:VCALENDAR\r\n'}
+function addToCalendar(){const k=ymd(new Date()),list=MD.filter(m=>!m.stop||m.stop>k);if(!list.length)return;
+  const blob=new Blob([icsFor(list)],{type:'text/calendar'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.target='_blank';
+  if(!/iPhone|iPad|Mac/.test(navigator.userAgent))a.download='medicine-reminders.ics';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000)}
+function medClick(T){
+  const dz=T.closest('[data-dose]');if(dz){tickDose(dz.dataset.dose);return true}
+  const md=T.closest('[data-med]');if(md){const m=MD.find(x=>x.id===md.dataset.med);if(m)openMed(m);return true}
+  if(T.closest('#mdCal')){addToCalendar();return true}
+  const mt=T.closest('[data-mdt]');if(mt){const v=mt.dataset.mdt,i=mdcur.t.indexOf(v);i<0?mdcur.t.push(v):mdcur.t.splice(i,1);renderMedForm();return true}
+  if(T.closest('#mdTAdd')){if(!addTime())toast('เลือกเวลาในช่องก่อนนะ');return true}
+  const mw=T.closest('[data-mdw]');if(mw){mdcur.wh=mdcur.wh===mw.dataset.mdw?'':mw.dataset.mdw;renderMedForm();return true}
+  if(T.closest('#mdStop')){mdcur.stop=mdcur.stop?'':ymd(new Date());renderMedForm();return true}
+  if(T.closest('#mddel')){delMed();return true}
+  return false}
+
 /* ---------- theme: light / dark / follow the phone ---------- */
 const TH={light:{c:'#fffdfa',i:'ใช้หน้าจอสว่างตลอด'},dark:{c:'#26202c',i:'ใช้หน้าจอมืดตลอด สบายตาตอนกลางคืน'},auto:{i:'สว่างหรือมืดตามที่ตั้งไว้ในมือถือ'}};
 let theme=TH[lsGet('theme')]?lsGet('theme'):'auto';
@@ -476,14 +548,14 @@ $('thmSeg').addEventListener('click',e=>{const b=e.target.closest('[data-th]');i
 applyTheme();
 
 /* ---------- backup / import ---------- */
-const pending=()=>[...L,...M].filter(r=>!lsGet('lastBackup')||(r.u||0)>+new Date(lsGet('lastBackup')));
+const pending=()=>[...L,...M,...MD].filter(r=>!lsGet('lastBackup')||(r.u||0)>+new Date(lsGet('lastBackup')));
 const SZ={s:{max:800,q:.6}},bkSz='s';
 function smallPhoto(d){const o=SZ[bkSz];if(!o.max)return Promise.resolve(d);return new Promise(res=>{const im=new Image();
   im.onload=()=>{const k=Math.min(1,o.max/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);const n=c.toDataURL('image/jpeg',o.q);res(n.length<d.length?n:d)};
   im.onerror=()=>res(d);im.src=d})}
 async function smallList(list){const out=[];for(const e of list){const c=Object.assign({},e);c.p=[];for(const d of e.p||[])c.p.push(await smallPhoto(d));out.push(c)}return out}
 function bkInfo(){const last=lsGet('lastBackup'),pn=pending().length,days=last?Math.floor((Date.now()-new Date(last))/864e5):null;
-  $('bkInfo').textContent=`${L.length} ผลตรวจ · ${M.length} มื้อ · สำรองล่าสุด: ${last?thd(new Date(last))+(days>0?` (${days} วันก่อน)`:' (วันนี้)'):'ยังไม่เคยสำรอง'}${pn?` · มีเรื่องใหม่ ${pn} เรื่องที่ยังไม่ได้สำรอง`:''}`;
+  $('bkInfo').textContent=`${L.length} ผลตรวจ · ${M.length} มื้อ · ${MD.length} ยา · สำรองล่าสุด: ${last?thd(new Date(last))+(days>0?` (${days} วันก่อน)`:' (วันนี้)'):'ยังไม่เคยสำรอง'}${pn?` · มีเรื่องใหม่ ${pn} เรื่องที่ยังไม่ได้สำรอง`:''}`;
   $('bkCard').classList.toggle('warn',pn>0);$('verLbl').textContent=`สมุดสุขภาพ เวอร์ชัน ${VER}`;goalCard()}
 async function saveFile(blob,name,type){
   const file=new File([blob],name,{type});
@@ -495,9 +567,9 @@ async function saveFile(blob,name,type){
 }
 const stamp=()=>{const d=new Date();return`${ymd(d)}-${pad(d.getHours())}${pad(d.getMinutes())}`};
 async function exportJson(){
-  if(!L.length&&!M.length&&!Object.keys(DAYS).length&&!GIN){toast('ยังไม่มีข้อมูลให้สำรอง');return}
+  if(!L.length&&!M.length&&!MD.length&&!Object.keys(DAYS).length&&!GIN){toast('ยังไม่มีข้อมูลให้สำรอง');return}
   toast('กำลังเตรียมไฟล์…');
-  const blob=new Blob([JSON.stringify({app:'sukkhaphap',version:VER,exported:new Date().toISOString(),labs:L,labdef:LDEF,meals:await smallList(M),days:Object.values(DAYS),goal:GIN,myfoods:MYF})],{type:'application/json'});
+  const blob=new Blob([JSON.stringify({app:'sukkhaphap',version:VER,exported:new Date().toISOString(),labs:L,labdef:LDEF,meds:MD,doses:Object.values(DOSE),meals:await smallList(M),days:Object.values(DAYS),goal:GIN,myfoods:MYF})],{type:'application/json'});
   if(await saveFile(blob,`sukkhaphap-${stamp()}.json`,'application/json')){lsSet('lastBackup',new Date().toISOString());lsSet('daysDirty','');bkInfo();toast(`สำรองแล้ว · ไฟล์ ${Math.max(1,Math.round(blob.size/1024))} KB`)}
 }
 const validMeal=m=>m&&typeof m.id==='string'&&typeof m.d==='string'&&/^\d{4}-\d{2}-\d{2}/.test(m.d)&&Array.isArray(m.it);
@@ -517,7 +589,8 @@ for(const e of [...(data.entries||[]),...(Array.isArray(data.meals)?data.meals:[
   const inc=(data&&Array.isArray(data.labs)?data.labs:[]).filter(validLab);
   const ld=data&&data.labdef;
   const incM=(data&&Array.isArray(data.meals)?data.meals:[]).filter(validMeal),incD=(data&&Array.isArray(data.days)?data.days:[]).filter(d=>d&&/^\d{4}-\d{2}-\d{2}$/.test(d.k));
-  if(!inc.length&&!incM.length&&!incD.length&&!(data&&data.goal)){toast('ไม่พบผลตรวจหรือข้อมูลอาหารในไฟล์นี้');return}
+  const incMd=(data&&Array.isArray(data.meds)?data.meds:[]).filter(m=>m&&typeof m.id==='string'&&typeof m.n==='string'&&Array.isArray(m.t)),incDo=(data&&Array.isArray(data.doses)?data.doses:[]).filter(d=>d&&typeof d.k==='string'&&d.k.split('|').length===3);
+  if(!inc.length&&!incM.length&&!incD.length&&!incMd.length&&!(data&&data.goal)){toast('ไม่พบผลตรวจหรือข้อมูลอาหารในไฟล์นี้');return}
   const lm=new Map(L.map(r=>[r.id,r])),put=[];let added=0,updated=0;
   for(const r of inc){const x=cleanLab(r),old=lm.get(x.id);if(!old){lm.set(x.id,x);put.push(x);added++}else if(x.u>(old.u||0)){lm.set(x.id,x);put.push(x);updated++}}
   if(ld&&typeof ld==='object'){const ks=new Set((LDEF.cu||[]).map(c=>c.k));LDEF.cu=[...(LDEF.cu||[]),...(Array.isArray(ld.cu)?ld.cu:[]).filter(c=>c&&typeof c.k==='string'&&typeof c.n==='string'&&!ks.has(c.k)).map(c=>({k:c.k,n:c.n,u:String(c.u||'')}))];
@@ -528,8 +601,11 @@ for(const e of [...(data.entries||[]),...(Array.isArray(data.meals)?data.meals:[
   const putD=[];for(const d of incD){const old=DAYS[d.k];if(!old||(d.u||0)>(old.u||0)){const x={k:d.k,w:num(d.w),wt:Math.max(0,+d.wt||0),run:!!d.run,u:d.u||0};DAYS[d.k]=x;putD.push(x)}}
   if(data.goal&&calcGoal(data.goal)&&(!GIN||(data.goal.u||0)>(GIN.u||0))){const g=data.goal;GIN={sex:g.sex==='f'?'f':'m',act:+g.act||1.4,age:num(g.age),h:num(g.h),w:num(g.w),t:num(g.t),k:num(g.k),p:num(g.p),u:g.u||0};GOAL=calcGoal(GIN);DB.setMeta('goal',GIN).catch(()=>{})}
   if(Array.isArray(data.myfoods)){const names=new Set(MYF.map(f=>f.n));for(const f of data.myfoods)if(f&&typeof f.n==='string'&&!names.has(f.n)&&isFinite(+f.k)){MYF.push({n:f.n,u:'ส่วน',k:+f.k,p:+f.p||0,c:0,f:0,na:0,sg:0,tg:'',my:1});names.add(f.n)}DB.setMeta('myfoods',MYF).catch(()=>{})}
-  try{await DB.putIn('labs',put);await DB.putIn('meals',putM);await DB.putIn('days',putD)}catch(_){toast('นำเข้าไม่สำเร็จ พื้นที่ในเครื่องอาจเต็ม');return}
-  L=[...lm.values()];M=[...mm.values()];renderAll();bkInfo();
+  const dm=new Map(MD.map(m=>[m.id,m])),putMd=[];const okd=v=>/^\d{4}-\d{2}-\d{2}$/.test(v)?v:'';
+  for(const m of incMd){const x={id:m.id,n:m.n,dose:String(m.dose||''),t:m.t.filter(t=>/^\d{2}:\d{2}$/.test(t)),wh:String(m.wh||''),st:okd(m.st),stop:okd(m.stop),s:String(m.s||''),c:+m.c||0,u:+m.u||0},old=dm.get(x.id);if(!old){dm.set(x.id,x);putMd.push(x);added++}else if(x.u>(old.u||0)){dm.set(x.id,x);putMd.push(x);updated++}}
+  const putDo=incDo.filter(d=>!DOSE[d.k]).map(d=>({k:d.k,at:+d.at||0}));for(const d of putDo)DOSE[d.k]=d;
+  try{await DB.putIn('meds',putMd);await DB.putIn('doses',putDo);await DB.putIn('labs',put);await DB.putIn('meals',putM);await DB.putIn('days',putD)}catch(_){toast('นำเข้าไม่สำเร็จ พื้นที่ในเครื่องอาจเต็ม');return}
+  L=[...lm.values()];M=[...mm.values()];MD=[...dm.values()];renderAll();bkInfo();
   if(!added&&!updated&&putD.length){toast(`นำเข้าแล้ว ข้อมูลน้ำและน้ำหนัก ${putD.length} วัน`);return}
   toast(added||updated?`นำเข้าแล้ว เพิ่มใหม่ ${added} เรื่อง${updated?` อัปเดต ${updated} เรื่อง`:''}`:'ทุกเรื่องในไฟล์มีอยู่แล้ว ไม่มีอะไรซ้ำ');
 }
@@ -538,14 +614,14 @@ $('imBtn').onclick=()=>$('imFile').click();
 $('imFile').addEventListener('change',ev=>{const f=ev.target.files[0];ev.target.value='';if(f)importFile(f)});
 
 /* ---------- navigation ---------- */
-const SCR=['labs','labi','lab','food','meal','goal','sum','more'];
-const NAVOF={labi:'labs',lab:'labs',meal:'food',goal:'more'};
+const SCR=['labs','labi','lab','meds','med','food','meal','goal','sum','more'];
+const NAVOF={labi:'labs',lab:'labs',meal:'food',goal:'more',med:'meds'};
 function show(v){
   if(curScr==='meal'&&v!=='meal'){flushDraft();if(mdraft)toast('เก็บที่จดไว้ให้แล้ว กด + ในหน้าอาหารเพื่อจดต่อ')}
   if(v==='goal'&&curScr!=='goal')openGoal();
   if(curScr==='lab'&&v!=='lab'){flushDraft();if(ldraft)toast('เก็บที่จดไว้ให้แล้ว แตะผลตรวจเดิมหรือกด + เพื่อจดต่อ')}
   curScr=v;
-  const sv=v==='lab'||v==='meal'||v==='goal',fab=$('fab');fab.textContent=sv?'บันทึก':'+';fab.classList.toggle('fsave',sv);fab.setAttribute('aria-label',sv?'บันทึก':v==='food'||v==='sum'?'จดมื้อใหม่':'จดผลตรวจใหม่');
+  const sv=v==='lab'||v==='meal'||v==='goal'||v==='med',fab=$('fab');fab.textContent=sv?'บันทึก':'+';fab.classList.toggle('fsave',sv);fab.setAttribute('aria-label',sv?'บันทึก':v==='food'||v==='sum'?'จดมื้อใหม่':v==='meds'?'เพิ่มยา':'จดผลตรวจใหม่');
   SCR.forEach(s=>$('s-'+s).hidden=s!==v);
   document.querySelectorAll('.nav [data-go]').forEach(b=>b.classList.toggle('on',b.dataset.go===(NAVOF[v]||v)));
   if(v==='labs')renderLabs();
@@ -553,14 +629,16 @@ function show(v){
   if(v==='more')bkInfo();
   if(v==='food')renderFood();
   if(v==='sum')renderSum();
+  if(v==='meds')renderMeds();
   $('s-'+v).scrollTop=0;
 }
 document.addEventListener('click',ev=>{
   const T=ev.target;
-  if(T.closest('#fab')){curScr==='lab'?saveLab():curScr==='meal'?saveMeal():curScr==='goal'?saveGoal():curScr==='food'||curScr==='sum'?openMeal(null):openLab(null);return}
+  if(T.closest('#fab')){curScr==='lab'?saveLab():curScr==='meal'?saveMeal():curScr==='goal'?saveGoal():curScr==='med'?saveMed():curScr==='meds'?openMed(null):curScr==='food'||curScr==='sum'?openMeal(null):openLab(null);return}
   const g=T.closest('[data-go]');if(g){show(g.dataset.go);return}
   if(T.closest('#lCopy')){copyLabs();return}
   if(labClick(T))return;
+  if(medClick(T))return;
   if(T.closest('#sCopy')){copySum();return}
   const sk=T.closest('[data-sk]');if(sk){sKind=sk.dataset.sk;sOff=0;renderSum();return}
   const so=T.closest('[data-so]');if(so){sOff+=+so.dataset.so;renderSum();return}
@@ -586,7 +664,7 @@ document.addEventListener('click',ev=>{
   const ac=T.closest('[data-act]');if(ac){gEdit.act=+ac.dataset.act;renderGoalForm();return}
 });
 let tt;function toast(m){const t=$('toast');t.textContent=m;t.classList.add('show');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('show'),2600)}
-function renderAll(){TODAY=new Date();renderLabs();renderFood();if(curScr==='labi')renderLabItem();if(curScr==='sum')renderSum()}
+function renderAll(){TODAY=new Date();renderLabs();renderMeds();renderFood();if(curScr==='labi')renderLabItem();if(curScr==='sum')renderSum()}
 document.addEventListener('visibilitychange',()=>{if(document.hidden){flushDraft();return}
   const was=ymd(TODAY);TODAY=new Date();if(ymd(TODAY)!==was){if(fSel===was)fSel=ymd(TODAY);renderAll()}});
 
@@ -628,7 +706,8 @@ if('serviceWorker' in navigator&&location.protocol!=='file:'){
 (async()=>{
   try{await DB.open();L=(await DB.allOf('labs'))||[];LDEF=Object.assign({cu:[],th:{}},(await DB.getMeta('labdef'))||{});ldraft=(await DB.getMeta('ldraft'))||null;
     M=(await DB.allOf('meals'))||[];for(const d of (await DB.allOf('days'))||[])DAYS[d.k]=d;
-    GIN=(await DB.getMeta('goal'))||null;GOAL=calcGoal(GIN);MYF=(await DB.getMeta('myfoods'))||[];mdraft=(await DB.getMeta('mdraft'))||null}
+    GIN=(await DB.getMeta('goal'))||null;GOAL=calcGoal(GIN);MYF=(await DB.getMeta('myfoods'))||[];mdraft=(await DB.getMeta('mdraft'))||null;
+    MD=(await DB.allOf('meds'))||[];for(const d of (await DB.allOf('doses'))||[])DOSE[d.k]=d}
   catch(_){toast('เปิดที่เก็บข้อมูลไม่ได้ ถ้าใช้โหมดส่วนตัวอยู่ ให้ปิดก่อน')}
   renderAll();
 })();

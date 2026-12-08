@@ -17,7 +17,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Mitr:wght@400;500&family=Sarabun:wght@400;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=1.1.0">
+<link rel="stylesheet" href="style.css?v=1.2.0">
 </head>
 <body>
 <div class="app" id="app">
@@ -53,6 +53,31 @@
     <label class="l" for="l-note">โน้ต <span class="opt">ไม่ใส่ก็ได้</span></label>
     <textarea id="l-note" class="short" placeholder="หมอบอกอะไร ปรับยาอะไร นัดครั้งหน้าเมื่อไร…"></textarea>
     <button class="del" id="ldel" hidden>ลบผลตรวจนี้</button>
+  </section>
+
+  <section class="scr" id="s-meds" hidden>
+    <div class="top"><div><h1>ยา</h1><div class="sub" id="mdSub"></div></div></div>
+    <div id="meds"></div>
+  </section>
+
+  <section class="scr" id="s-med" hidden>
+    <div class="top"><button class="ghost" data-go="meds">‹ กลับ</button><h1 style="font-size:22px" id="medTitle">ยาใหม่</h1><span style="width:48px"></span></div>
+    <label class="l" for="md-n">ชื่อยา</label>
+    <input id="md-n" placeholder="เช่น ยาลดไขมัน" autocomplete="off">
+    <label class="l" for="md-dose">ขนาด <span class="opt">ไม่ใส่ก็ได้</span></label>
+    <input id="md-dose" placeholder="เช่น 1 เม็ด" autocomplete="off">
+    <label class="l">เวลากิน <span class="opt">เลือกได้หลายเวลา</span></label>
+    <div class="when" id="mdTQ"></div>
+    <div class="when" id="mdTimes" style="margin-top:8px"></div>
+    <div class="sadd"><input type="time" id="md-tc"><button class="chip" id="mdTAdd">เพิ่มเวลา</button></div>
+    <label class="l">กินเมื่อไร <span class="opt">ไม่ใส่ก็ได้</span></label>
+    <div class="when" id="mdWh"></div>
+    <label class="l" for="md-st">เริ่มกินวันที่</label>
+    <div class="dt one"><input type="date" id="md-st"></div>
+    <button class="adone" id="mdStop"></button>
+    <label class="l" for="md-s">โน้ต <span class="opt">ไม่ใส่ก็ได้</span></label>
+    <textarea id="md-s" class="short" placeholder="หมอสั่งเพราะอะไร ยาของใคร ข้อควรระวัง…"></textarea>
+    <button class="del" id="mddel" hidden>ลบยานี้</button>
   </section>
 
   <section class="scr" id="s-food" hidden>
@@ -154,6 +179,7 @@
 
   <nav class="nav">
     <button data-go="labs" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/><path d="M3 12h4l2-3 3 6 2-3h7"/></svg>ผลตรวจ</button>
+    <button data-go="meds"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="8.5" width="18" height="7" rx="3.5" transform="rotate(-35 12 12)"/><path d="M9.5 8.2l4 5.6"/></svg>ยา</button>
     <button data-go="food"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11h18a9 9 0 0 1-18 0z"/><path d="M8 7c0-1.5 1-1.5 1-3M12 7c0-1.5 1-1.5 1-3M16 7c0-1.5 1-1.5 1-3"/></svg>อาหาร</button>
     <button class="fab" id="fab" aria-label="จดผลตรวจใหม่">+</button>
     <button data-go="sum"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 20V11M10 20V6M15 20v-7M20 20V9"/></svg>สรุป</button>
@@ -163,7 +189,7 @@
   <div class="banner" id="banner" hidden></div>
 </div>
 <script src="jszip.min.js"></script>
-<script src="food-data.js?v=1.1.0"></script>
-<script src="app.js?v=1.1.0"></script>
+<script src="food-data.js?v=1.2.0"></script>
+<script src="app.js?v=1.2.0"></script>
 </body>
 </html>
