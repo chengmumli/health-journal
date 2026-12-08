@@ -284,3 +284,23 @@ textarea.short{min-height:80px}
 .mweek i.half{background:linear-gradient(to top,var(--plum) 50%,transparent 50%)}
 .mweek i.na{border-color:var(--line)}
 .mweek.lbl small{font:11px Mitr,sans-serif;color:var(--soft);text-align:center}
+/* per-dish nutrients */
+.meal li.dli{align-items:flex-start;padding:3px 0}
+.meal li.dli b{font-weight:600;color:var(--ink)}
+.meal li.dli small,.dish small,.fit small{display:block;font-size:12.5px}
+.dtag{display:inline-block;font:500 11.5px Mitr,sans-serif;font-style:normal;padding:1px 8px;border-radius:999px;margin:3px 4px 0 0;background:color-mix(in srgb,#d9603b 15%,var(--card));color:#d9603b}
+.dtag.good{background:var(--tint);color:var(--plum)}
+.dcard{margin-top:8px}
+.nutin{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:8px}
+.nutin label{display:grid;gap:3px;font:500 13px Mitr,sans-serif;color:var(--soft)}
+.nutin small{font-weight:400}
+.nutin input{padding:9px 8px;text-align:center;font:500 16px Mitr,sans-serif}
+.fit [data-edit]{cursor:pointer}
+#dApply:not(.on){opacity:.6}
+.dth{width:56px;height:56px;object-fit:cover;border-radius:12px;flex:none;pointer-events:none}
+.dth.sm{width:40px;height:40px;border-radius:9px}
+.meal.dish{display:flex;gap:10px;align-items:flex-start}.meal.dish>div{flex:1;min-width:0}
+.meal li.dli{justify-content:flex-start;gap:8px}.meal li.dli>span:first-of-type{flex:1;min-width:0}
+.fitn{display:flex;gap:8px;align-items:flex-start}
+.dph{width:100%;aspect-ratio:4/3;margin-top:4px}
+.dph img{border-radius:16px}
